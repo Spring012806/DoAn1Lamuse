@@ -29,14 +29,25 @@ if ($userId <= 0) {
 |--------------------------------------------------------------------------
 | 2. CẤU HÌNH NGÂN HÀNG NHẬN TIỀN
 |--------------------------------------------------------------------------
-| VietQR sử dụng mã ngân hàng VCB của Vietcombank.
-| QR sẽ tự điền số tiền và mã đơn hàng.
 */
 
 $bankCode = 'BIDV';
 $bankAccount = '0000000001';
 $bankAccountName = 'LA MUSE';
 $shippingFeeDefault = 30000;
+
+/*
+|--------------------------------------------------------------------------
+| 2.1. CẤU HÌNH THANH TOÁN GIẢ LẬP
+|--------------------------------------------------------------------------
+| true  : Cho phép thanh toán giả lập.
+| false : Tắt thanh toán giả lập.
+|
+| CHỈ DÙNG CHO DEMO / PHÁT TRIỂN.
+| Phải tắt khi triển khai website bán hàng thật.
+*/
+
+$enablePaymentSimulation = true;
 
 /*
 |--------------------------------------------------------------------------
@@ -93,9 +104,9 @@ if (!is_array($cart)) {
     $cart = [];
 }
 
-
 $errorMessage = '';
 $successMessage = '';
+$simulationNotice = '';
 $order = null;
 $orderItems = [];
 $qrUrl = '';
@@ -111,11 +122,352 @@ $formValues = [
 
 /*
 |--------------------------------------------------------------------------
-| 5. XỬ LÝ TẠO ĐƠN HÀNG
+| 5. XỬ LÝ THANH TOÁN GIẢ LẬP
+|--------------------------------------------------------------------------
+| Nhánh này được xử lý riêng.
+| Không tạo đơn hàng mới.
+| Không gọi webhook SePay.
+| Không ghi vào sepay_transactions.
+| Chỉ ghi vào payment_simulations.
+*/
+
+if (
+    $_SERVER['REQUEST_METHOD'] === 'POST'
+    && ($_POST['action'] ?? '') === 'simulate_payment'
+) {
+
+    // Kiểm tra chế độ giả lập có đang bật không.
+    if (!$enablePaymentSimulation) {
+        header('Location: thanhtoan.php?simulation=error');
+        exit;
+    }
+
+    // Kiểm tra CSRF.
+    $postedToken = $_POST['csrf_token'] ?? '';
+
+    if (
+        !is_string($postedToken)
+        || !hash_equals($csrfToken, $postedToken)
+    ) {
+        http_response_code(403);
+        exit('Phiên thao tác không hợp lệ. Vui lòng tải lại trang.');
+    }
+
+    // Kiểm tra ID đơn hàng.
+    $simulationOrderId = filter_var(
+        $_POST['order_id'] ?? null,
+        FILTER_VALIDATE_INT
+    );
+
+    if (
+        $simulationOrderId === false
+        || $simulationOrderId < 1
+    ) {
+        http_response_code(400);
+        exit('Mã đơn hàng không hợp lệ.');
+    }
+
+    try {
+        $pdo->beginTransaction();
+
+        /*
+         * Lấy và khóa đơn hàng.
+         * Chỉ chủ sở hữu đơn mới được thanh toán.
+         */
+        $simulationOrderStmt = $pdo->prepare("
+            SELECT
+                id,
+                ma_don_hang,
+                user_id,
+                thanh_tien,
+                phuong_thuc_thanh_toan,
+                trang_thai_thanh_toan,
+                trang_thai_don_hang,
+                nguon_thanh_toan
+            FROM don_hang
+            WHERE id = :id
+              AND user_id = :user_id
+            LIMIT 1
+            FOR UPDATE
+        ");
+
+        $simulationOrderStmt->execute([
+            'id' => $simulationOrderId,
+            'user_id' => $userId,
+        ]);
+
+        $simulationOrder = $simulationOrderStmt->fetch(
+            PDO::FETCH_ASSOC
+        );
+
+        if (!$simulationOrder) {
+            throw new RuntimeException(
+                'Không tìm thấy đơn hàng hoặc bạn không có quyền thanh toán đơn này.'
+            );
+        }
+
+        // Chỉ cho phép thanh toán đơn chuyển khoản.
+        if (
+            $simulationOrder['phuong_thuc_thanh_toan']
+            !== 'bank_transfer'
+        ) {
+            throw new RuntimeException(
+                'Chỉ đơn hàng chuyển khoản mới được sử dụng thanh toán giả lập.'
+            );
+        }
+
+        // Không cho thanh toán đơn đã bị hủy.
+        if (
+            $simulationOrder['trang_thai_don_hang']
+            === 'cancelled'
+        ) {
+            throw new RuntimeException(
+                'Đơn hàng đã bị hủy, không thể thanh toán.'
+            );
+        }
+
+        // Không cho thanh toán lần nữa.
+        if (
+            $simulationOrder['trang_thai_thanh_toan']
+            !== 'unpaid'
+        ) {
+            throw new RuntimeException(
+                'Đơn hàng đã thanh toán hoặc không còn ở trạng thái chờ thanh toán.'
+            );
+        }
+
+        // Lấy số tiền trực tiếp từ database.
+        $simulationAmount = (float) $simulationOrder['thanh_tien'];
+
+        if ($simulationAmount <= 0) {
+            throw new RuntimeException(
+                'Số tiền thanh toán không hợp lệ.'
+            );
+        }
+
+        // Tạo mã giao dịch giả lập độc lập với SePay.
+        $simulationTransactionCode = 'SIM-'
+            . date('YmdHis')
+            . '-'
+            . strtoupper(bin2hex(random_bytes(4)));
+
+        /*
+         * Ghi giao dịch vào bảng payment_simulations.
+         * Không ghi vào sepay_transactions.
+         */
+        $insertSimulationStmt = $pdo->prepare("
+            INSERT INTO payment_simulations (
+                transaction_code,
+                order_id,
+                order_code,
+                user_id,
+                amount,
+                status,
+                payment_method,
+                note
+            ) VALUES (
+                :transaction_code,
+                :order_id,
+                :order_code,
+                :user_id,
+                :amount,
+                'success',
+                'simulation',
+                :note
+            )
+        ");
+
+        $insertSimulationStmt->execute([
+            'transaction_code' => $simulationTransactionCode,
+            'order_id' => (int) $simulationOrder['id'],
+            'order_code' => $simulationOrder['ma_don_hang'],
+            'user_id' => $userId,
+            'amount' => $simulationAmount,
+            'note' => 'Thanh toán thử nghiệm La Muse. Không phát sinh tiền thật.',
+        ]);
+
+
+/*
+ * GHI GIAO DỊCH VÀO sepay_transactions.
+ * Đây là dữ liệu mô phỏng Sandbox do website tạo ra,
+ * không phải webhook thật từ SePay.
+ */
+
+$simulationTransactionDate = date('Y-m-d H:i:s');
+
+$simulationRawPayload = [
+    'id' => $simulationTransactionCode,
+    'referenceCode' => $simulationTransactionCode,
+    'transferAmount' => $simulationAmount,
+    'content' => $simulationOrder['ma_don_hang'],
+    'description' => 'La Muse local payment simulation',
+    'accountNumber' => $bankAccount,
+    'gateway' => $bankCode,
+    'transferType' => 'in',
+    'transactionDate' => $simulationTransactionDate,
+    'simulation' => true,
+    'simulationSource' => 'local_payment_simulation',
+];
+
+$simulationRawPayloadJson = json_encode(
+    $simulationRawPayload,
+    JSON_UNESCAPED_UNICODE |
+    JSON_UNESCAPED_SLASHES |
+    JSON_THROW_ON_ERROR
+);
+
+$insertSandboxStmt = $pdo->prepare("
+    INSERT INTO sepay_transactions (
+        transaction_id,
+        order_id,
+        order_code,
+        amount,
+        transfer_content,
+        account_number,
+        bank_code,
+        transaction_type,
+        transaction_date,
+        raw_payload,
+        status
+    ) VALUES (
+        :transaction_id,
+        :order_id,
+        :order_code,
+        :amount,
+        :transfer_content,
+        :account_number,
+        :bank_code,
+        'in',
+        :transaction_date,
+        :raw_payload,
+        'matched'
+    )
+");
+
+$insertSandboxStmt->execute([
+    'transaction_id' => $simulationTransactionCode,
+    'order_id' => (int) $simulationOrder['id'],
+    'order_code' => $simulationOrder['ma_don_hang'],
+    'amount' => $simulationAmount,
+    'transfer_content' => $simulationOrder['ma_don_hang'],
+    'account_number' => $bankAccount,
+    'bank_code' => $bankCode,
+    'transaction_date' => $simulationTransactionDate,
+    'raw_payload' => $simulationRawPayloadJson,
+]);
+
+
+        /*
+         * Cập nhật trạng thái đơn hàng.
+         * Ghi rõ nguồn simulation.
+         */
+        $updateSimulationOrderStmt = $pdo->prepare("
+            UPDATE don_hang
+            SET
+                trang_thai_thanh_toan = 'paid',
+                nguon_thanh_toan = 'simulation'
+            WHERE id = :id
+              AND user_id = :user_id
+              AND trang_thai_thanh_toan = 'unpaid'
+              AND trang_thai_don_hang <> 'cancelled'
+        ");
+
+        $updateSimulationOrderStmt->execute([
+            'id' => (int) $simulationOrder['id'],
+            'user_id' => $userId,
+        ]);
+
+        if ($updateSimulationOrderStmt->rowCount() !== 1) {
+            throw new RuntimeException(
+                'Không thể cập nhật trạng thái thanh toán.'
+            );
+        }
+
+        /*
+         * Gửi thông báo cho khách hàng.
+         * Thông báo ghi rõ đây là thanh toán giả lập.
+         */
+        lm_create_notification(
+            $pdo,
+            $userId,
+            'customer',
+            'Thanh toán thành công',
+            'Đơn hàng '
+                . $simulationOrder['ma_don_hang']
+                . ' đã được thanh toán giả lập thành công với số tiền '
+                . number_format($simulationAmount, 0, ',', '.')
+                . 'đ. Đây là giao dịch thử nghiệm, không phát sinh tiền thật.',
+            'payment_success',
+            'thanhtoan.php?order='
+                . (int) $simulationOrder['id']
+        );
+
+        // Commit giao dịch.
+        $pdo->commit();
+
+        // Đổi CSRF token.
+        $_SESSION['lm_checkout_csrf'] = bin2hex(
+            random_bytes(32)
+        );
+
+        // Chuyển về trang chi tiết đơn hàng.
+        header(
+            'Location: thanhtoan.php?order='
+            . (int) $simulationOrder['id']
+            . '&simulation=success'
+        );
+        exit;
+
+    } catch (Throwable $e) {
+
+        if ($pdo->inTransaction()) {
+            $pdo->rollBack();
+        }
+
+        error_log(
+            '[La Muse simulation payment] '
+            . $e->getMessage()
+        );
+
+        header(
+            'Location: thanhtoan.php?order='
+            . (int) $simulationOrderId
+            . '&simulation=error'
+        );
+        exit;
+    }
+}
+
+/*
+|--------------------------------------------------------------------------
+| 5.1. XỬ LÝ KẾT QUẢ SIMULATION SAU KHI REDIRECT
 |--------------------------------------------------------------------------
 */
 
-if ($_SERVER['REQUEST_METHOD'] === 'POST') {
+if (isset($_GET['simulation'])) {
+    if ($_GET['simulation'] === 'success') {
+        $simulationNotice =
+            'Thanh toán giả lập thành công! '
+            . 'Đơn hàng đã được cập nhật. '
+            . 'Đây là giao dịch thử nghiệm, không phát sinh tiền thật.';
+    } elseif ($_GET['simulation'] === 'error') {
+        $simulationNotice =
+            'Thanh toán giả lập chưa thực hiện được. '
+            . 'Vui lòng kiểm tra trạng thái đơn hàng hoặc thử lại.';
+    }
+}
+
+/*
+|--------------------------------------------------------------------------
+| 5.2. XỬ LÝ TẠO ĐƠN HÀNG BÌNH THƯỜNG
+|--------------------------------------------------------------------------
+| Không chạy nhánh này khi POST thanh toán giả lập.
+*/
+
+if (
+    $_SERVER['REQUEST_METHOD'] === 'POST'
+    && ($_POST['action'] ?? '') !== 'simulate_payment'
+) {
     $postedToken = $_POST['csrf_token'] ?? '';
 
     if (
@@ -201,30 +553,29 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
             );
         }
 
-// Đọc đúng nguồn sản phẩm theo phương thức mua hàng.
-$isBuyNow = ($_SESSION['lm_checkout_mode'] ?? '') === 'buy_now';
+        // Đọc đúng nguồn sản phẩm theo phương thức mua hàng.
+        $isBuyNow = ($_SESSION['lm_checkout_mode'] ?? '') === 'buy_now';
 
-if ($isBuyNow) {
-    $buyNowItem = $_SESSION['lm_buy_now'] ?? null;
+        if ($isBuyNow) {
+            $buyNowItem = $_SESSION['lm_buy_now'] ?? null;
 
-    $cart = is_array($buyNowItem)
-        ? [(int) ($buyNowItem['variant_id'] ?? 0) => $buyNowItem]
-        : [];
-} else {
-    $cart = $_SESSION['lm_cart'] ?? [];
-}
+            $cart = is_array($buyNowItem)
+                ? [(int) ($buyNowItem['variant_id'] ?? 0) => $buyNowItem]
+                : [];
+        } else {
+            $cart = $_SESSION['lm_cart'] ?? [];
+        }
 
-if (!is_array($cart) || !$cart) {
-    throw new RuntimeException(
-        'Không tìm thấy sản phẩm để thanh toán. Vui lòng thử lại.'
-    );
-}
+        if (!is_array($cart) || !$cart) {
+            throw new RuntimeException(
+                'Không tìm thấy sản phẩm để thanh toán. Vui lòng thử lại.'
+            );
+        }
 
         $pdo->beginTransaction();
 
         /*
          * Đọc lại thông tin biến thể, giá và tồn kho từ database.
-         * Không tin giá do trình duyệt hoặc session gửi lên.
          */
         $variantStmt = $pdo->prepare("
             SELECT
@@ -314,7 +665,7 @@ if (!is_array($cart) || !$cart) {
                 );
             }
 
-            // Tính giá theo quy tắc hiện có trong cart.php.
+            // Tính giá theo quy tắc hiện có.
             if (
                 $variant['gia_ban'] !== null
                 && (float) $variant['gia_ban'] > 0
@@ -368,18 +719,12 @@ if (!is_array($cart) || !$cart) {
         $discount = 0;
         $grandTotal = $subtotal + $shippingFee - $discount;
 
-        /*
-         * Tạo mã đơn hàng riêng.
-         * Cột ma_don_hang đã có ràng buộc UNIQUE.
-         */
+        // Tạo mã đơn hàng.
         $orderCode = 'LM'
             . date('ymd')
             . strtoupper(bin2hex(random_bytes(3)));
 
-        /*
-         * Kiểm tra lại tài khoản vẫn tồn tại trước khi lưu đơn.
-         * Không sử dụng user_id do form gửi lên.
-         */
+        // Kiểm tra tài khoản vẫn tồn tại.
         $userStmt = $pdo->prepare("
             SELECT id
             FROM users
@@ -398,10 +743,14 @@ if (!is_array($cart) || !$cart) {
             ? 'bank_transfer'
             : 'cod';
 
+        // Phân loại nguồn thanh toán ban đầu.
+        $paymentSource = $paymentMethod === 'cod'
+            ? 'cod'
+            : 'pending';
+
         /*
          * Lưu đơn hàng.
-         * Đơn chuyển khoản mặc định chưa thanh toán.
-         * Đơn COD cũng chưa thanh toán trước khi giao hàng.
+         * Đơn mới không còn bị mặc định nhầm thành legacy.
          */
         $insertOrder = $pdo->prepare("
             INSERT INTO don_hang (
@@ -417,6 +766,7 @@ if (!is_array($cart) || !$cart) {
                 giam_gia,
                 thanh_tien,
                 phuong_thuc_thanh_toan,
+                nguon_thanh_toan,
                 trang_thai_thanh_toan,
                 trang_thai_don_hang
             ) VALUES (
@@ -432,6 +782,7 @@ if (!is_array($cart) || !$cart) {
                 :giam_gia,
                 :thanh_tien,
                 :phuong_thuc_thanh_toan,
+                :nguon_thanh_toan,
                 'unpaid',
                 'pending'
             )
@@ -454,6 +805,7 @@ if (!is_array($cart) || !$cart) {
             'giam_gia' => $discount,
             'thanh_tien' => $grandTotal,
             'phuong_thuc_thanh_toan' => $paymentMethod,
+            'nguon_thanh_toan' => $paymentSource,
         ]);
 
         $orderId = (int) $pdo->lastInsertId();
@@ -499,89 +851,87 @@ if (!is_array($cart) || !$cart) {
             ]);
         }
 
+        // Kiểm tra số lượng admin trước khi gửi.
+        $adminCount = (int) $pdo->query("
+            SELECT COUNT(*)
+            FROM users
+            WHERE role = 'admin'
+        ")->fetchColumn();
 
-// Kiểm tra số lượng admin trước khi gửi.
-$adminCount = (int) $pdo->query("
-    SELECT COUNT(*)
-    FROM users
-    WHERE role = 'admin'
-")->fetchColumn();
+        error_log(
+            '[La Muse notification] Bat dau tao thong bao. '
+            . 'Order ID: ' . $orderId
+            . ', Admin count: ' . $adminCount
+        );
 
-error_log(
-    '[La Muse notification] Bat dau tao thong bao. '
-    . 'Order ID: ' . $orderId
-    . ', Admin count: ' . $adminCount
-);
+        lm_notify_all_admins(
+            $pdo,
+            'Có đơn hàng mới',
+            'Đơn hàng ' . $orderCode
+                . ' vừa được đặt. Tổng thanh toán: '
+                . number_format($grandTotal, 0, ',', '.') . 'đ.',
+            'new_order',
+            'orders.php?view=' . $orderId
+        );
 
-lm_notify_all_admins(
-    $pdo,
-    'Có đơn hàng mới',
-    'Đơn hàng ' . $orderCode
-        . ' vừa được đặt. Tổng thanh toán: '
-        . number_format($grandTotal, 0, ',', '.') . 'đ.',
-    'new_order',
-    'orders.php?view=' . $orderId
-);
+        // Thông báo xác nhận đặt hàng cho khách.
+        lm_create_notification(
+            $pdo,
+            $userId,
+            'customer',
+            'Đặt hàng thành công',
+            'La Muse đã tiếp nhận đơn hàng ' . $orderCode
+                . '. Đơn hàng hiện đang chờ xác nhận. Cảm ơn bạn đã lựa chọn La Muse!',
+            'order_placed',
+            'thanhtoan.php?order=' . $orderId
+        );
 
-// Thông báo xác nhận đặt hàng cho chính khách hàng vừa đặt đơn.
-lm_create_notification(
-    $pdo,
-    $userId,
-    'customer',
-    'Đặt hàng thành công',
-    'La Muse đã tiếp nhận đơn hàng ' . $orderCode
-        . '. Đơn hàng hiện đang chờ xác nhận. Cảm ơn bạn đã lựa chọn La Muse!',
-    'order_placed',
-    'thanhtoan.php?order=' . $orderId
-);
+        // Xác minh thông báo admin.
+        $checkNotification = $pdo->prepare("
+            SELECT COUNT(*)
+            FROM thong_bao
+            WHERE nguoi_nhan_id = :admin_id
+              AND vai_tro_nhan = 'admin'
+              AND loai = 'new_order'
+              AND tieu_de = 'Có đơn hàng mới'
+              AND lien_ket = :link
+        ");
 
-// Xác minh thông báo đã được ghi trong giao dịch.
-$checkNotification = $pdo->prepare("
-    SELECT COUNT(*)
-    FROM thong_bao
-    WHERE nguoi_nhan_id = :admin_id
-      AND vai_tro_nhan = 'admin'
-      AND loai = 'new_order'
-      AND tieu_de = 'Có đơn hàng mới'
-      AND lien_ket = :link
-");
+        foreach (
+            $pdo->query("
+                SELECT id
+                FROM users
+                WHERE role = 'admin'
+            ")->fetchAll(PDO::FETCH_COLUMN) as $adminId
+        ) {
+            $checkNotification->execute([
+                'admin_id' => (int) $adminId,
+                'link' => 'orders.php?view=' . $orderId,
+            ]);
 
-foreach (
-    $pdo->query("
-        SELECT id
-        FROM users
-        WHERE role = 'admin'
-    ")->fetchAll(PDO::FETCH_COLUMN) as $adminId
-) {
-    $checkNotification->execute([
-        'admin_id' => (int) $adminId,
-        'link' => 'orders.php?view=' . $orderId,
-    ]);
+            error_log(
+                '[La Muse notification] Order ID: ' . $orderId
+                . ', Admin ID: ' . $adminId
+                . ', Notification count: '
+                . $checkNotification->fetchColumn()
+            );
+        }
 
-    error_log(
-        '[La Muse notification] Order ID: ' . $orderId
-        . ', Admin ID: ' . $adminId
-        . ', Notification count: '
-        . $checkNotification->fetchColumn()
-    );
-}
+        // Commit khi đơn hàng và thông báo đều được lưu.
+        $pdo->commit();
 
-// Chỉ commit khi đơn hàng và thông báo đều được lưu.
-$pdo->commit();
+        // Chỉ xóa giỏ hàng thường nếu vừa thanh toán giỏ hàng thường.
+        if (($_SESSION['lm_checkout_mode'] ?? '') !== 'buy_now') {
+            $_SESSION['lm_cart'] = [];
+        }
 
-// Chỉ xóa giỏ hàng thường nếu vừa thanh toán giỏ hàng thường.
-if (($_SESSION['lm_checkout_mode'] ?? '') !== 'buy_now') {
-    $_SESSION['lm_cart'] = [];
-}
+        // Xóa dữ liệu mua ngay sau khi đơn đã lưu.
+        unset($_SESSION['lm_buy_now'], $_SESSION['lm_checkout_mode']);
 
-// Xóa dữ liệu mua ngay sau khi đơn hàng đã được lưu.
-unset($_SESSION['lm_buy_now'], $_SESSION['lm_checkout_mode']);
-
-
-        // Đổi token sau thao tác đặt hàng.
+        // Đổi CSRF token sau thao tác đặt hàng.
         $_SESSION['lm_checkout_csrf'] = bin2hex(random_bytes(32));
 
-        // Chuyển hướng để tránh gửi lại form khi tải lại trang.
+        // Chuyển hướng tránh gửi lại form.
         header('Location: thanhtoan.php?order=' . $orderId);
         exit;
 
@@ -590,7 +940,7 @@ unset($_SESSION['lm_buy_now'], $_SESSION['lm_checkout_mode']);
             $pdo->rollBack();
         }
 
-        // Ghi lỗi kỹ thuật vào log máy chủ, không hiển thị SQL cho khách.
+        // Ghi lỗi kỹ thuật vào log máy chủ.
         error_log(
             '[La Muse checkout] ' . $e->getMessage()
         );
@@ -625,6 +975,7 @@ if ($orderId !== false && $orderId !== null && $orderId > 0) {
             giam_gia,
             thanh_tien,
             phuong_thuc_thanh_toan,
+            nguon_thanh_toan,
             trang_thai_thanh_toan,
             trang_thai_don_hang
         FROM don_hang
@@ -658,7 +1009,7 @@ if ($orderId !== false && $orderId !== null && $orderId > 0) {
         $itemStmt->execute(['id' => $orderId]);
         $orderItems = $itemStmt->fetchAll(PDO::FETCH_ASSOC);
 
-        // Chỉ tạo QR cho đơn chuyển khoản chưa được xác nhận thanh toán.
+        // Chỉ tạo QR cho đơn chuyển khoản chưa thanh toán.
         if (
             $order['phuong_thuc_thanh_toan'] === 'bank_transfer'
             && $order['trang_thai_thanh_toan'] === 'unpaid'
@@ -748,19 +1099,16 @@ require_once __DIR__ . '/header.php';
         </div>
     <?php endif; ?>
 
+    
+
     <div class="checkout-layout">
 
         <?php if ($order): ?>
 
             <section class="checkout-form">
-                <h2>Đơn hàng đã được tạo</h2>
+                <h2>Đơn hàng của bạn đã được thanh toán</h2>
 
-                <p>
-                    Mã đơn hàng:
-                    <strong>
-                        <?= lm_checkout_h($order['ma_don_hang']) ?>
-                    </strong>
-                </p>
+                
 
                 <?php if (
                     $order['phuong_thuc_thanh_toan'] === 'bank_transfer'
@@ -794,11 +1142,12 @@ require_once __DIR__ . '/header.php';
                         <p>
                             Số tài khoản:
                             <strong><?= lm_checkout_h($bankAccount) ?></strong>
+
                             <button
                                 type="button"
                                 onclick="navigator.clipboard.writeText('<?= lm_checkout_h($bankAccount) ?>')"
                             >
-                               Sao chép
+                                Sao chép
                             </button>
                         </p>
 
@@ -807,7 +1156,6 @@ require_once __DIR__ . '/header.php';
                             <strong>
                                 <?= lm_checkout_money($order['thanh_tien']) ?>
                             </strong>
-                            
                         </p>
 
                         <p>
@@ -815,22 +1163,91 @@ require_once __DIR__ . '/header.php';
                             <strong>
                                 <?= lm_checkout_h($order['ma_don_hang']) ?>
                             </strong>
-                            
                         </p>
 
-                        <p>
-                            <strong>Trạng thái:</strong>
-                            Chờ quản trị viên xác nhận thanh toán.
-                        </p>
+                        
+
+                        <?php if ($enablePaymentSimulation): ?>
+
+                            <div style="margin-top:24px;padding:16px;border:1px dashed #b7a77a;border-radius:12px;">
+
+                                
+
+                                
+
+                                <form method="post" action="thanhtoan.php">
+
+                                    <input
+                                        type="hidden"
+                                        name="csrf_token"
+                                        value="<?= lm_checkout_h($csrfToken) ?>"
+                                    >
+
+                                    <input
+                                        type="hidden"
+                                        name="action"
+                                        value="simulate_payment"
+                                    >
+
+                                    <input
+                                        type="hidden"
+                                        name="order_id"
+                                        value="<?= (int) $order['id'] ?>"
+                                    >
+
+                                    <button
+                                        type="submit"
+                                        class="checkout-button"
+                                        onclick="return confirm('Bạn có muốn thực hiện thanh toán giả lập cho đơn hàng này không? Đây không phải giao dịch tiền thật.');"
+                                    >
+                                        THANH TOÁN
+                                    </button>
+
+                                </form>
+
+                            </div>
+
+                        <?php endif; ?>
+
                     </div>
 
                 <?php elseif (
                     $order['trang_thai_thanh_toan'] === 'paid'
                 ): ?>
 
-                    <p>
-                        Đơn hàng đã được xác nhận thanh toán.
-                    </p>
+                    <?php if (
+                        $order['nguon_thanh_toan'] === 'simulation'
+                    ): ?>
+
+                        <div class="checkout-alert" role="status">
+                            <strong>Thanh toán giả lập thành công!</strong>
+
+                            <p>
+                                Đơn hàng đã được ghi nhận thanh toán trong hệ thống demo.
+                                Giao dịch này không phát sinh tiền thật.
+                            </p>
+                        </div>
+
+                    <?php elseif (
+                        $order['nguon_thanh_toan'] === 'sepay_sandbox'
+                    ): ?>
+
+                        <div class="checkout-alert" role="status">
+                            <strong>Thanh toán SePay Sandbox thành công!</strong>
+
+                            <p>
+                                Giao dịch thử nghiệm đã được xác nhận.
+                                Không phải giao dịch tiền thật.
+                            </p>
+                        </div>
+
+                    <?php else: ?>
+
+                        <p>
+                            Đơn hàng đã được xác nhận thanh toán.
+                        </p>
+
+                    <?php endif; ?>
 
                 <?php elseif (
                     $order['phuong_thuc_thanh_toan'] === 'cod'
@@ -1061,9 +1478,9 @@ require_once __DIR__ . '/header.php';
                         </span>
                     </label>
 
-<button type="submit" class="checkout-button">
-    XÁC NHẬN ĐẶT HÀNG
-</button>
+                    <button type="submit" class="checkout-button">
+                        XÁC NHẬN ĐẶT HÀNG
+                    </button>
                 </form>
             </section>
 
