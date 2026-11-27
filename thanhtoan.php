@@ -33,8 +33,8 @@ if ($userId <= 0) {
 | QR sẽ tự điền số tiền và mã đơn hàng.
 */
 
-$bankCode = 'VCB';
-$bankAccount = '1050043200';
+$bankCode = 'BIDV';
+$bankAccount = '0000000001';
 $bankAccountName = 'LA MUSE';
 $shippingFeeDefault = 30000;
 
@@ -767,7 +767,7 @@ require_once __DIR__ . '/header.php';
                     && $order['trang_thai_thanh_toan'] === 'unpaid'
                 ): ?>
 
-                    <h3>Quét mã QR Vietcombank để chuyển khoản</h3>
+                    <h3>Quét mã dưới đây để hoàn tất chuyển khoản</h3>
 
                     <p>
                         Vui lòng chuyển đúng số tiền và giữ nguyên
@@ -783,7 +783,7 @@ require_once __DIR__ . '/header.php';
 
                         <p>
                             Ngân hàng:
-                            <strong>Vietcombank</strong>
+                            <strong>BIDV</strong>
                         </p>
 
                         <p>
