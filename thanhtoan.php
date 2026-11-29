@@ -33,8 +33,8 @@ if ($userId <= 0) {
 | QR sẽ tự điền số tiền và mã đơn hàng.
 */
 
-$bankCode = 'BIDV';
-$bankAccount = '0000000001';
+$bankCode = 'VCB';
+$bankAccount = '1050043200';
 $bankAccountName = 'LA MUSE';
 $shippingFeeDefault = 30000;
 
@@ -364,6 +364,32 @@ if (!is_array($cart) || !$cart) {
             );
         }
 
+        /*
+         * Giữ tồn kho ngay khi tạo đơn hàng.
+         * Các biến thể đã được SELECT ... FOR UPDATE ở phía trên,
+         * nên thao tác trừ kho nằm trong cùng transaction với đơn hàng.
+         */
+        $deductStockStmt = $pdo->prepare("
+            UPDATE bien_the_sanpham
+            SET so_luong_ton = so_luong_ton - :quantity
+            WHERE id = :variant_id
+              AND so_luong_ton >= :minimum_stock
+        ");
+
+        foreach ($validatedItems as $item) {
+            $deductStockStmt->execute([
+                'quantity' => $item['quantity'],
+                'variant_id' => $item['variant_id'],
+                'minimum_stock' => $item['quantity'],
+            ]);
+
+            if ($deductStockStmt->rowCount() !== 1) {
+                throw new RuntimeException(
+                    'Tồn kho vừa thay đổi. Vui lòng kiểm tra lại giỏ hàng.'
+                );
+            }
+        }
+
         $shippingFee = $shippingFeeDefault;
         $discount = 0;
         $grandTotal = $subtotal + $shippingFee - $discount;
@@ -418,7 +444,8 @@ if (!is_array($cart) || !$cart) {
                 thanh_tien,
                 phuong_thuc_thanh_toan,
                 trang_thai_thanh_toan,
-                trang_thai_don_hang
+                trang_thai_don_hang,
+                ton_kho_da_tru
             ) VALUES (
                 :ma_don_hang,
                 :user_id,
@@ -433,7 +460,8 @@ if (!is_array($cart) || !$cart) {
                 :thanh_tien,
                 :phuong_thuc_thanh_toan,
                 'unpaid',
-                'pending'
+                'pending',
+                1
             )
         ");
 
@@ -767,7 +795,7 @@ require_once __DIR__ . '/header.php';
                     && $order['trang_thai_thanh_toan'] === 'unpaid'
                 ): ?>
 
-                    <h3>Quét mã dưới đây để hoàn tất chuyển khoản</h3>
+                    <h3>Quét mã QR Vietcombank để chuyển khoản</h3>
 
                     <p>
                         Vui lòng chuyển đúng số tiền và giữ nguyên
@@ -783,7 +811,7 @@ require_once __DIR__ . '/header.php';
 
                         <p>
                             Ngân hàng:
-                            <strong>BIDV</strong>
+                            <strong>Vietcombank</strong>
                         </p>
 
                         <p>

@@ -104,51 +104,45 @@ $('#newsletter-form').addEventListener('submit', event => {
   }
 });
 
-// Hero slides: chỉ chạy ở trang có banner
-const heroImages = [
-  './images/wallpaper1.jpg',
-  './images/wallpaper2.jpg',
-  './images/wallpaper3.jpg'
-];
-
+// Hero slides: ảnh và nội dung được quản lý từ Admin > Giao diện trang chủ.
+const heroSection = $('.hero');
 const heroImage = $('.hero-image');
 const heroPagination = $('.hero-pagination');
-const heroSection = $('.hero');
 const heroPrev = $('.hero-arrow.prev');
 const heroNext = $('.hero-arrow.next');
 
-if (heroImage && heroPagination && heroSection && heroPrev && heroNext) {
+if (heroSection && heroImage && heroPagination && heroPrev && heroNext) {
+  let slides = [];
+  try { slides = JSON.parse(heroSection.dataset.slides || '[]'); } catch (error) { slides = []; }
+  if (!slides.length) slides = [{ image: 'images/wallpaper1.jpg', title: 'La Muse', subtitle: 'Tisseuse de Rêves', description: 'Người dệt những giấc mơ', link: 'products.php' }];
+
   let heroIndex = 0;
   let heroAutoTimer;
+  const title = $('.hero h1', heroSection);
+  const subtitle = $('.hero-script', heroSection);
+  const description = $('.hero-translation', heroSection);
+  const link = $('.outline-button', heroSection);
 
   function setHero(index) {
-    heroIndex = (index + heroImages.length) % heroImages.length;
-    heroImage.style.backgroundImage =
-      `url("${heroImages[heroIndex]}")`;
-
-    heroPagination.innerHTML = heroImages.map((_, i) =>
-      `<span style="opacity:${i === heroIndex ? 1 : 0.55}">
-        ${String(i + 1).padStart(2, '0')}
-      </span>${i < heroImages.length - 1 ? '<i></i>' : ''}`
+    heroIndex = (index + slides.length) % slides.length;
+    const slide = slides[heroIndex];
+    heroImage.style.backgroundImage = `url("${slide.image}")`;
+    if (title) title.textContent = slide.title || 'La Muse';
+    if (subtitle) subtitle.textContent = slide.subtitle || 'Tisseuse de Rêves';
+    if (description) description.textContent = slide.description || '';
+    if (link) link.href = slide.link || 'products.php';
+    heroPagination.innerHTML = slides.map((_, i) =>
+      `<span class="${i === heroIndex ? 'is-active' : ''}">${String(i + 1).padStart(2, '0')}</span>${i < slides.length - 1 ? '<i></i>' : ''}`
     ).join('');
   }
-
   function startAutoSlide() {
     clearInterval(heroAutoTimer);
-    heroAutoTimer = setInterval(() => {
-      setHero(heroIndex + 1);
-    }, 6500);
+    if (slides.length > 1) heroAutoTimer = setInterval(() => setHero(heroIndex + 1), 6500);
   }
-
   setHero(0);
   startAutoSlide();
-
-  heroPrev.addEventListener('click', () => setHero(heroIndex - 1));
-  heroNext.addEventListener('click', () => setHero(heroIndex + 1));
-
-  heroSection.addEventListener('mouseenter', () => {
-    clearInterval(heroAutoTimer);
-  });
-
+  heroPrev.addEventListener('click', () => { setHero(heroIndex - 1); startAutoSlide(); });
+  heroNext.addEventListener('click', () => { setHero(heroIndex + 1); startAutoSlide(); });
+  heroSection.addEventListener('mouseenter', () => clearInterval(heroAutoTimer));
   heroSection.addEventListener('mouseleave', startAutoSlide);
 }
