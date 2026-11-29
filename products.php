@@ -167,10 +167,10 @@ include __DIR__ . '/header.php';
       <div class="lm-filter-group">
         <button class="lm-filter-title" type="button" aria-expanded="true">Danh mục <span>−</span></button>
         <div class="lm-filter-options">
-          <label class="lm-check-row"><input type="radio" name="category" value="all" checked><span>Tất cả sản phẩm</span><small><?= count($products) ?></small></label>
+          <label class="lm-check-row"><input type="radio" name="category" value="all" <?= empty($_GET['category']) ? 'checked' : '' ?>><span>Tất cả sản phẩm</span><small><?= count($products) ?></small></label>
           <?php foreach ($categories as $cat): ?>
             <label class="lm-check-row">
-              <input type="radio" name="category" value="<?= lm_h($cat['ten_danh_muc']) ?>">
+              <input type="radio" name="category" value="<?= lm_h($cat['ten_danh_muc']) ?>" <?= (isset($_GET['category']) && (string)$_GET['category'] === (string)$cat['ten_danh_muc']) ? 'checked' : '' ?>>
               <span><?= lm_h($cat['ten_danh_muc']) ?></span><small><?= (int) $cat['total'] ?></small>
             </label>
           <?php endforeach; ?>

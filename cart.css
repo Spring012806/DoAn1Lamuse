@@ -1,3 +1,4 @@
+<<<<<<< HEAD
 /* Trang giỏ hàng; đọc giỏ từ session, nạp thông tin biến thể và hiển thị tổng tiền cùng các thao tác cập nhật. */
 /* LA MUSE — CART PAGE */
 .lm-cart-page {
@@ -43,167 +44,81 @@
     color: var(--cart-green-dark); font-size: 12px; line-height: 1.6;
 }
 .lm-cart-alert.is-error { border-color: #e7c9bd; background: #fff5f0; color: #8b3d2e; }
+=======
+@import url('https://fonts.googleapis.com/css2?family=Cormorant+Garamond:wght@400;500;600&family=DM+Sans:wght@400;500;600&family=Parisienne&display=swap');
+>>>>>>> 14a6c7c4360f76e055757e4ff30df052a295dc34
 
-/* Desktop layout */
-.lm-cart-page:has(.lm-cart-table) {
-    display: grid; grid-template-columns: minmax(0, 1fr) 300px;
-    column-gap: 34px; align-items: start;
+/* LA MUSE — French heritage cart / checkout */
+.lm-cart-page{
+ --cart-cream:#f8f3e5;--cart-paper:#fbf7ec;--cart-green:#31583b;--cart-green-dark:#203f2c;
+ --cart-ink:#1f3328;--cart-muted:#77796b;--cart-line:#e2d8c3;--cart-gold:#b9a276;
+ width:min(1400px,calc(100% - 64px));margin:0 auto;padding:0 0 76px;color:var(--cart-ink);
+ font:13px/1.6 'DM Sans',Arial,sans-serif;background:transparent
 }
-.lm-cart-page:has(.lm-cart-table) > .lm-crumb,
-.lm-cart-page:has(.lm-cart-table) > .lm-eyebrow,
-.lm-cart-page:has(.lm-cart-table) > .lm-cart-title,
-.lm-cart-page:has(.lm-cart-table) > .lm-cart-alert { grid-column: 1 / -1; }
-.lm-cart-table-wrap { min-width: 0; overflow-x: auto; grid-column: 1; grid-row: 5 / span 2; }
-.lm-cart-table { width: 100%; border-collapse: collapse; border-spacing: 0; text-align: left; font-size: 12px; }
-.lm-cart-table thead th {
-    padding: 0 12px 15px; border-bottom: 1px solid var(--cart-line);
-    color: #646b5d; font-size: 10px; font-weight: 500; letter-spacing: .8px;
-    text-transform: uppercase; white-space: nowrap;
-}
-.lm-cart-table thead th:first-child { padding-left: 0; }
-.lm-cart-table tbody tr { border-bottom: 1px solid var(--cart-line); }
-.lm-cart-table tbody td { padding: 15px 12px; vertical-align: middle; color: #354239; white-space: nowrap; }
-.lm-cart-table tbody td:first-child { padding-left: 0; white-space: normal; }
-.lm-cart-product-card { display: flex; align-items: center; gap: 13px; min-width: 215px; }
-.lm-cart-thumb {
-    display: block; flex: 0 0 82px; width: 82px; height: 105px;
-    overflow: hidden; background: #eee7d8; text-decoration: none;
-}
-.lm-cart-thumb img {
-    display: block; width: 100%; height: 100%; object-fit: cover;
-    object-position: center top; transition: transform .45s ease;
-}
-.lm-cart-thumb:hover img { transform: scale(1.045); }
-.lm-cart-thumb-placeholder {
-    display: grid; width: 100%; height: 100%; place-items: center;
-    color: #7c846e; font-family: 'Cormorant Garamond', Georgia, serif;
-    font-size: 16px; font-style: italic;
-}
-.lm-cart-product-details { display: flex; min-width: 0; flex-direction: column; align-items: flex-start; gap: 6px; }
-.lm-cart-product-name {
-    color: var(--cart-ink); font-family: 'Cormorant Garamond', Georgia, serif;
-    font-size: 17px; font-weight: 600; line-height: 1.15; text-decoration: none;
-}
-.lm-cart-product-name:hover { color: var(--cart-green); }
-.lm-cart-product-details small { color: var(--cart-muted); font-size: 10px; }
-.lm-cart-variant { color: #777b6d; font-size: 10px; line-height: 1.5; }
-.lm-cart-qty {
-    display: inline-flex; align-items: center; justify-content: center;
-    height: 32px; border: 1px solid var(--cart-line); border-radius: 8px;
-    background: rgba(255, 253, 247, .7);
-}
-.lm-cart-qty button {
-    display: grid; width: 27px; height: 30px; padding: 0; place-items: center;
-    border: 0; background: transparent; color: var(--cart-green-dark);
-    font: inherit; cursor: pointer; transition: background .2s ease;
-}
-.lm-cart-qty button:hover { background: #f0eddf; }
-.lm-cart-qty input {
-    width: 29px; height: 30px; padding: 0; border: 0; outline: none;
-    background: transparent; color: var(--cart-ink); text-align: center;
-    font: inherit; appearance: textfield; -moz-appearance: textfield;
-}
-.lm-cart-qty input::-webkit-outer-spin-button,
-.lm-cart-qty input::-webkit-inner-spin-button { margin: 0; -webkit-appearance: none; }
-.lm-cart-remove {
-    padding: 6px 0; border: 0; background: transparent; color: #797f70;
-    font: inherit; font-size: 11px; text-decoration: underline;
-    text-decoration-color: transparent; text-underline-offset: 3px;
-    cursor: pointer; transition: color .2s ease, text-decoration-color .2s ease;
-}
-.lm-cart-remove:hover { color: #9b4c3c; text-decoration-color: currentColor; }
-.lm-cart-actions {
-    display: flex; grid-column: 1; align-items: center; justify-content: space-between;
-    gap: 16px; padding: 18px 0 0;
-}
-.lm-cart-link { color: #4b5a4b; font-family: 'Cormorant Garamond', Georgia, serif; font-size: 15px; }
-.lm-cart-page .lm-btn {
-    display: inline-flex; min-height: 43px; align-items: center; justify-content: center;
-    gap: 10px; padding: 12px 20px; border: 1px solid var(--cart-green);
-    border-radius: 3px; font-family: 'DM Sans', Arial, sans-serif;
-    font-size: 11px; font-weight: 500; letter-spacing: .4px; text-align: center;
-    text-decoration: none; cursor: pointer; transition: background .2s ease, color .2s ease;
-}
-.lm-cart-page .lm-btn-primary { background: var(--cart-green); color: #fffdf6; }
-.lm-cart-page .lm-btn-primary:hover:not(:disabled) { border-color: var(--cart-green-dark); background: var(--cart-green-dark); }
-.lm-cart-page .lm-btn:disabled { opacity: .55; cursor: not-allowed; }
-
-/* Order summary */
-.lm-cart-summary {
-    grid-column: 2; grid-row: 5 / span 2; padding: 22px 20px 24px;
-    border: 1px solid #ebe3d1; border-radius: 5px;
-    background: linear-gradient(145deg, #f8f4e8, #f5f1e6);
-}
-.lm-cart-summary h2 {
-    margin: 0 0 20px; color: var(--cart-ink);
-    font-family: 'Cormorant Garamond', Georgia, serif; font-size: 24px; font-weight: 500;
-}
-.lm-cart-summary-row {
-    display: flex; align-items: flex-start; justify-content: space-between;
-    gap: 14px; margin: 0 0 13px; color: var(--cart-muted); font-size: 11px; line-height: 1.5;
-}
-.lm-cart-summary-row strong { color: #354238; font-size: 11px; font-weight: 500; text-align: right; white-space: nowrap; }
-.lm-cart-total {
-    align-items: center; margin: 19px 0 18px; padding-top: 17px;
-    border-top: 1px solid var(--cart-line); color: var(--cart-ink);
-    font-family: 'Cormorant Garamond', Georgia, serif; font-size: 21px;
-}
-.lm-cart-summary-row.lm-cart-total strong {
-    color: var(--cart-green-dark); font-family: 'Cormorant Garamond', Georgia, serif;
-    font-size: 25px; font-weight: 600;
-}
-.lm-cart-note { margin: 15px 0 18px; color: var(--cart-muted); font-size: 10px; line-height: 1.7; }
-.lm-cart-summary > .lm-btn { width: 100%; }
-
+.lm-cart-page *,.lm-cart-page *::before,.lm-cart-page *::after{box-sizing:border-box}
+.lm-cart-page a{color:inherit}
+/* Wide editorial banner matching the design reference */
+.lm-cart-hero{position:relative;isolation:isolate;display:grid;min-height:222px;place-items:center;overflow:hidden;margin:0 calc((100vw - min(1400px,100vw - 64px))/ -2) 28px;
+ border-bottom:1px solid rgba(185,162,118,.38);background:#eee5d1 url('https://images.unsplash.com/photo-1499856871958-5b9627545d1a?auto=format&fit=crop&w=2200&q=85') center 47%/cover no-repeat}
+.lm-cart-hero::before{content:"";position:absolute;inset:0;z-index:-1;background:linear-gradient(90deg,rgba(248,243,229,.70),rgba(248,243,229,.88) 35%,rgba(248,243,229,.87) 64%,rgba(248,243,229,.52))}
+.lm-cart-hero::after{content:"";position:absolute;inset:0;z-index:-1;background:linear-gradient(0deg,rgba(248,243,229,.12),rgba(255,252,243,.2))}
+.lm-cart-hero-inner{width:min(680px,90%);padding:27px 12px 22px;text-align:center}
+.lm-cart-hero-kicker{margin:0 0 8px;color:#66654f;font-size:10px;letter-spacing:3px;font-weight:500}
+.lm-cart-title{margin:0;color:#1e3327;font:500 clamp(36px,4vw,50px)/1.05 'Cormorant Garamond',Georgia,serif;letter-spacing:-.6px}
+.lm-cart-hero-subtitle{margin:12px 0 7px;color:#5d5b4c;font:italic 16px/1.55 'Cormorant Garamond',Georgia,serif}
+.lm-cart-hero-flourish{display:block;color:#88764e;font:14px/1.2 'Cormorant Garamond',serif;letter-spacing:3px}
+.lm-cart-page .lm-eyebrow{margin:0 0 8px;color:#8a8a76;font-size:10px;letter-spacing:2.5px;text-transform:uppercase}
+.lm-cart-page .lm-crumb{display:flex;flex-wrap:wrap;align-items:center;gap:10px;margin:0 0 25px;color:var(--cart-muted);font-size:11px}
+.lm-cart-page .lm-crumb a,.lm-cart-link{text-decoration:none;transition:color .2s}
+.lm-cart-page .lm-crumb a:hover,.lm-cart-link:hover{color:var(--cart-green)}
+.lm-cart-alert{margin:0 0 22px;padding:13px 16px;border:1px solid #d7e0d0;background:#f4f7ef;color:var(--cart-green-dark);font-size:12px;line-height:1.6}
+.lm-cart-alert p{margin:0 0 5px}.lm-cart-alert p:last-child{margin-bottom:0}.lm-cart-alert.is-error{border-color:#e7c9bd;background:#fff5f0;color:#8b3d2e}.lm-cart-alert a{text-underline-offset:3px}
+/* Two-column cart */
+.lm-cart-layout{display:grid;grid-template-columns:minmax(0,1fr) minmax(330px,430px);align-items:start;gap:44px}
+.lm-cart-form{min-width:0}.lm-cart-select-all-row{display:flex;align-items:center;justify-content:space-between;gap:16px;margin:0 0 12px;padding:0 0 13px;border-bottom:1px solid var(--cart-line)}
+.lm-cart-check-label,.lm-cart-item-check{display:inline-flex;align-items:center;gap:9px;color:#526052;font-size:11px;cursor:pointer}
+.lm-cart-page input[type=checkbox]{width:16px;height:16px;margin:0;accent-color:var(--cart-green);cursor:pointer}
+.lm-cart-small-note{color:var(--cart-muted);font-size:10px;line-height:1.5}
+.lm-cart-table-wrap{min-width:0;overflow-x:auto;padding-bottom:4px}.lm-cart-table{width:100%;border-collapse:collapse;border-spacing:0;text-align:left;font-size:12px}
+.lm-cart-table thead th{padding:0 10px 15px;border-bottom:1px solid var(--cart-line);color:#646b5d;font-size:10px;font-weight:500;letter-spacing:.8px;text-transform:uppercase;white-space:nowrap}
+.lm-cart-table thead th:first-child{padding-left:0}.lm-cart-table tbody tr{border-bottom:1px solid var(--cart-line)}.lm-cart-table tbody td{padding:19px 10px;vertical-align:middle;color:#354239}.lm-cart-table tbody td:first-child{padding-left:0}
+.lm-cart-product-card{display:flex;align-items:center;gap:14px;min-width:260px}.lm-cart-item-check{flex:0 0 auto}
+.lm-cart-thumb{display:block;flex:0 0 98px;width:98px;height:124px;overflow:hidden;background:#eee7d8;text-decoration:none}
+.lm-cart-thumb img{display:block;width:100%;height:100%;object-fit:cover;object-position:center top;transition:transform .45s}.lm-cart-thumb:hover img{transform:scale(1.045)}
+.lm-cart-thumb-placeholder{display:grid;width:100%;height:100%;place-items:center;color:#7c846e;font:italic 16px 'Cormorant Garamond',Georgia,serif}
+.lm-cart-product-details{display:flex;min-width:0;flex-direction:column;align-items:flex-start;gap:6px}.lm-cart-product-name{color:var(--cart-ink);font:600 18px/1.15 'Cormorant Garamond',Georgia,serif;text-decoration:none}.lm-cart-product-name:hover{color:var(--cart-green)}
+.lm-cart-product-details small{color:var(--cart-muted);font-size:10px;overflow-wrap:anywhere}.lm-cart-stock{color:#54714f;font-size:10px;line-height:1.5}.lm-cart-stock.is-out{color:#9b4c3c}
+.lm-cart-variant-cell{min-width:130px}.lm-cart-field-label{display:block;margin:0 0 5px;color:#77796b;font-size:10px;letter-spacing:.2px}
+.lm-cart-variant-select{display:block;width:100%;min-width:88px;min-height:32px;margin:0 0 9px;padding:6px 24px 6px 9px;border:1px solid #dcd1bb;border-radius:5px;outline:none;background:#fdf9ef;color:#344638;font:inherit;font-size:11px}
+.lm-cart-variant-select:focus{border-color:var(--cart-green);box-shadow:0 0 0 2px #31583b19}.lm-cart-variant-select:last-child{margin-bottom:0}
+.lm-cart-money-cell{white-space:nowrap;font-size:12px}.lm-cart-line-total{color:var(--cart-ink);font-weight:600}
+.lm-cart-qty{display:inline-flex;align-items:center;justify-content:center;height:38px;border:1px solid #d7c7a9;border-radius:12px;background:rgba(255,253,247,.55)}
+.lm-cart-qty button{display:grid;width:28px;height:36px;padding:0;place-items:center;border:0;background:transparent;color:var(--cart-green-dark);font:inherit;cursor:pointer;transition:background .2s}.lm-cart-qty button:hover{background:#f0eddf}
+.lm-cart-qty input{width:30px;height:36px;padding:0;border:0;outline:none;background:transparent;color:var(--cart-ink);text-align:center;font:inherit;appearance:textfield;-moz-appearance:textfield}
+.lm-cart-qty input::-webkit-outer-spin-button,.lm-cart-qty input::-webkit-inner-spin-button{margin:0;-webkit-appearance:none}
+.lm-cart-remove{padding:6px 0;border:0;background:transparent;color:#687263;font:inherit;font-size:11px;text-decoration:none;cursor:pointer;transition:color .2s}.lm-cart-remove:hover{color:#9b4c3c;text-decoration:underline;text-underline-offset:3px}.lm-cart-remove-form{display:none}
+.lm-cart-actions{display:flex;align-items:center;justify-content:space-between;gap:16px;padding:20px 0 0}.lm-cart-link{color:#4b5a4b;font:16px 'Cormorant Garamond',Georgia,serif;text-decoration:underline;text-decoration-color:#a7a18d;text-underline-offset:4px}
+.lm-cart-page .lm-btn{display:inline-flex;min-height:43px;align-items:center;justify-content:center;gap:10px;padding:12px 20px;border:1px solid var(--cart-green);border-radius:3px;font:500 11px/1.4 'DM Sans',Arial,sans-serif;letter-spacing:.25px;text-align:center;text-decoration:none;cursor:pointer;transition:background .2s,color .2s,border-color .2s}
+.lm-cart-page .lm-btn-primary{background:var(--cart-green);color:#fffdf6}.lm-cart-page .lm-btn-primary:hover:not(:disabled){border-color:var(--cart-green-dark);background:var(--cart-green-dark)}
+.lm-cart-page .lm-btn-outline{border-color:#a99d7d;background:transparent;color:var(--cart-green-dark)}.lm-cart-page .lm-btn-outline:hover:not(:disabled){background:#f3f0e5}.lm-cart-page .lm-btn:disabled{opacity:.5;cursor:not-allowed}
+/* Summary panel */
+.lm-cart-summary{position:relative;padding:27px 28px 25px;border:1px solid #d9c7a3;border-radius:2px;background:linear-gradient(135deg,rgba(255,252,243,.78),rgba(246,240,224,.92));box-shadow:0 7px 22px rgba(91,72,37,.045)}
+.lm-cart-summary::before,.lm-cart-summary::after{position:absolute;color:#c6b184;font:25px 'Cormorant Garamond',serif;line-height:1}.lm-cart-summary::before{content:'⌜';top:-7px;left:4px}.lm-cart-summary::after{content:'⌟';right:4px;bottom:-7px}
+.lm-cart-summary h2,.lm-checkout-review h2,.lm-checkout-form-panel h2{margin:0 0 21px;color:var(--cart-ink);font:500 31px/1.1 'Cormorant Garamond',Georgia,serif}
+.lm-cart-summary-row{display:flex;align-items:flex-start;justify-content:space-between;gap:14px;margin:0 0 13px;color:#747465;font:14px/1.5 'Cormorant Garamond',Georgia,serif}.lm-cart-summary-row strong{color:#27372d;font:500 12px/1.6 'DM Sans',Arial,sans-serif;text-align:right;white-space:nowrap}
+.lm-cart-summary-row .lm-cart-free-shipping{color:#3f7547;font:500 15px 'Cormorant Garamond',Georgia,serif}
+.lm-cart-summary-row.lm-cart-total{align-items:center;margin:20px 0 17px;padding-top:17px;border-top:1px solid var(--cart-line);color:var(--cart-ink);font:500 27px/1.2 'Cormorant Garamond',Georgia,serif}
+.lm-cart-summary-row.lm-cart-total strong{color:var(--cart-green);font:600 28px/1.2 'Cormorant Garamond',Georgia,serif}
+.lm-cart-note{display:flex;align-items:flex-start;gap:12px;margin:18px 0 21px;color:#696b5c;font:italic 14px/1.55 'Cormorant Garamond',Georgia,serif}.lm-cart-leaf{color:#708365;font-size:26px;line-height:1}
+.lm-cart-summary > .lm-btn{width:100%;min-height:47px}.lm-cart-summary > .lm-btn-primary{letter-spacing:1.1px}.lm-cart-summary .lm-cart-continue-button{margin-top:12px;font:16px 'Cormorant Garamond',Georgia,serif;letter-spacing:0}
+.lm-cart-summary-foot{margin:12px 0 0;color:#8a8a76;font-size:10px;line-height:1.6;text-align:center}
+.lm-cart-service-row{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px;margin-top:28px;padding-top:4px;text-align:center}.lm-cart-service-row>div{display:flex;align-items:center;flex-direction:column;gap:7px;color:#4b5c4b}.lm-cart-service-row>div>span{font-size:26px;line-height:1}.lm-cart-service-row small{color:#666859;font:13px/1.35 'Cormorant Garamond',Georgia,serif}
+/* Editorial quote under the cart */
+.lm-cart-editorial-note{position:relative;min-height:104px;margin-top:22px;padding:22px 0 0;border-top:1px solid var(--cart-line);background:linear-gradient(110deg,rgba(248,243,229,.9),rgba(248,243,229,.3))}.lm-cart-editorial-note p{margin:0;color:#85806a;font:italic 15px/1.55 'Cormorant Garamond',Georgia,serif}.lm-cart-editorial-note span{display:block;margin:7px 0 0 25px;color:#8e886e;font:italic 22px 'Parisienne','Cormorant Garamond',serif}
 /* Empty cart */
-.lm-cart-page:has(.lm-cart-empty) { display: block; }
-.lm-cart-empty {
-    margin: 18px 0 30px; padding: 72px 24px;
-    border-top: 1px solid var(--cart-line); border-bottom: 1px solid var(--cart-line);
-    background: rgba(255, 253, 247, .62); text-align: center;
-}
-.lm-cart-empty .empty-flower { color: var(--cart-gold); font-size: 34px; }
-.lm-cart-empty h2 {
-    margin: 15px 0 10px; color: var(--cart-ink);
-    font-family: 'Cormorant Garamond', Georgia, serif;
-    font-size: clamp(28px, 3vw, 38px); font-weight: 500;
-}
-.lm-cart-empty p { margin: 0 0 25px; color: var(--cart-muted); font-size: 12px; line-height: 1.9; }
-
-/* Optional recommendation section */
-.lm-cart-recommendations { margin-top: 44px; }
-.lm-cart-recommendations h2 { margin: 0 0 6px; font-family: 'Cormorant Garamond', Georgia, serif; font-size: 25px; font-weight: 500; }
-.lm-cart-recommendations p { color: var(--cart-muted); font-size: 11px; }
-
-@media (max-width: 1050px) {
-    .lm-cart-page { width: min(100% - 40px, 900px); }
-    .lm-cart-page:has(.lm-cart-table) { grid-template-columns: minmax(0, 1fr) 270px; column-gap: 20px; }
-    .lm-cart-summary { padding: 18px 15px; }
-    .lm-cart-thumb { flex-basis: 70px; width: 70px; height: 92px; }
-    .lm-cart-product-card { gap: 10px; min-width: 190px; }
-    .lm-cart-table thead th, .lm-cart-table tbody td { padding-right: 8px; padding-left: 8px; }
-}
-@media (max-width: 760px) {
-    .lm-cart-page, .lm-cart-page:has(.lm-cart-table) {
-        display: block; width: calc(100% - 32px); padding-top: 22px; padding-bottom: 55px;
-    }
-    .lm-cart-page .lm-crumb { margin-bottom: 20px; }
-    .lm-cart-title { margin-bottom: 24px; font-size: 36px; }
-    .lm-cart-table-wrap { margin-right: -2px; overflow-x: auto; padding-bottom: 5px; }
-    .lm-cart-table { min-width: 760px; }
-    .lm-cart-table thead th { padding-bottom: 12px; }
-    .lm-cart-table tbody td { padding-top: 12px; padding-bottom: 12px; }
-    .lm-cart-thumb { flex-basis: 68px; width: 68px; height: 88px; }
-    .lm-cart-actions { align-items: stretch; flex-direction: column; }
-    .lm-cart-actions .lm-btn, .lm-cart-actions .lm-cart-link { width: 100%; justify-content: center; text-align: center; }
-    .lm-cart-summary { margin-top: 26px; padding: 22px 18px; }
-    .lm-cart-summary h2 { font-size: 25px; }
-    .lm-cart-total { font-size: 20px; }
-    .lm-cart-empty { padding: 54px 18px; }
-}
-@media (prefers-reduced-motion: reduce) {
-    .lm-cart-page *, .lm-cart-page *::before, .lm-cart-page *::after {
-        scroll-behavior: auto !important; transition-duration: .01ms !important;
-        animation-duration: .01ms !important; animation-iteration-count: 1 !important;
-    }
-}
+.lm-cart-empty{margin:18px 0 30px;padding:72px 24px;border-top:1px solid var(--cart-line);border-bottom:1px solid var(--cart-line);background:rgba(255,253,247,.62);text-align:center}.lm-cart-empty h2{margin:0 0 10px;color:var(--cart-ink);font:500 clamp(28px,3vw,38px) 'Cormorant Garamond',Georgia,serif}.lm-cart-empty p{margin:0 0 25px;color:var(--cart-muted);font-size:12px;line-height:1.9}
+/* Checkout keeps the same brand language */
+.lm-checkout-layout{display:grid;grid-template-columns:minmax(0,1fr) 390px;align-items:start;gap:34px}.lm-checkout-form-panel{min-width:0;padding:26px;border:1px solid #ebe3d1;background:rgba(255,253,247,.6)}.lm-checkout-intro{margin:-10px 0 22px;color:var(--cart-muted);font-size:11px;line-height:1.7}.lm-checkout-fields{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:16px 14px}.lm-checkout-field{display:block;min-width:0}.lm-checkout-field>span{display:block;margin:0 0 7px;color:#465346;font-size:11px}.lm-checkout-field b{color:#9b4c3c;font-weight:500}.lm-checkout-field input,.lm-checkout-field textarea{display:block;width:100%;min-height:42px;padding:11px 12px;border:1px solid #e4ddcc;border-radius:2px;outline:none;background:#fffdf7;color:var(--cart-ink);font:12px 'DM Sans',Arial,sans-serif}.lm-checkout-field textarea{min-height:84px;resize:vertical}.lm-checkout-field input:focus,.lm-checkout-field textarea:focus{border-color:var(--cart-green);box-shadow:0 0 0 2px #31583b19}.lm-field-wide{grid-column:1/-1}.lm-checkout-form-panel .lm-checkout-subheading{margin:28px 0 14px;padding-top:22px;border-top:1px solid var(--cart-line);font-size:23px}.lm-payment-option{display:flex;align-items:flex-start;gap:11px;margin:0 0 10px;padding:14px 13px;border:1px solid #e4ddcc;background:rgba(255,253,247,.8);cursor:pointer}.lm-payment-option input{flex:0 0 auto;margin-top:2px;accent-color:var(--cart-green)}.lm-payment-option strong{display:block;color:var(--cart-ink);font-size:11px;font-weight:600}.lm-payment-option small{display:block;margin-top:5px;color:var(--cart-muted);font-size:10px;line-height:1.6}.lm-checkout-submit{width:100%;margin-top:15px}.lm-checkout-privacy,.lm-checkout-warning{margin:12px 0 0;color:var(--cart-muted);font-size:10px;line-height:1.7}.lm-checkout-warning{color:#9b4c3c}.lm-checkout-review{padding:22px 20px 24px;border:1px solid #d9c7a3;background:linear-gradient(145deg,#f8f4e8,#f5f1e6)}.lm-checkout-review h2{margin-bottom:17px}.lm-checkout-items{margin-bottom:18px;border-bottom:1px solid var(--cart-line)}.lm-checkout-item{display:grid;grid-template-columns:58px minmax(0,1fr) auto;align-items:start;gap:10px;padding:13px 0;border-top:1px solid var(--cart-line)}.lm-checkout-item-image{position:relative;width:58px;height:74px;overflow:hidden;background:#eee7d8}.lm-checkout-item-image img{width:100%;height:100%;object-fit:cover;object-position:center top}.lm-checkout-item-image>span{display:grid;width:100%;height:100%;place-items:center;color:#7c846e;font-family:'Cormorant Garamond',Georgia,serif}.lm-checkout-item-image small{position:absolute;top:-1px;right:-1px;display:grid;min-width:19px;height:19px;padding:0 4px;place-items:center;border-radius:50%;background:var(--cart-green);color:white;font-size:9px}.lm-checkout-item-info{display:flex;min-width:0;flex-direction:column;gap:5px}.lm-checkout-item-info strong{color:var(--cart-ink);font:600 16px/1.2 'Cormorant Garamond',Georgia,serif}.lm-checkout-item-info span,.lm-checkout-item-info small{color:var(--cart-muted);font-size:10px;line-height:1.5;overflow-wrap:anywhere}.lm-checkout-item-info em{color:#9b4c3c;font-size:10px;font-style:normal}.lm-checkout-item-price{color:var(--cart-ink);font-size:10px;white-space:nowrap}.lm-checkout-sum-row{display:flex;justify-content:space-between;gap:12px;margin:0 0 13px;color:var(--cart-muted);font-size:11px}.lm-checkout-sum-row strong{color:#354238;font-weight:500;white-space:nowrap}.lm-checkout-sum-row.lm-checkout-grand-total{margin:18px 0 8px;padding-top:17px;border-top:1px solid var(--cart-line);align-items:center;color:var(--cart-ink);font:20px 'Cormorant Garamond',Georgia,serif}.lm-checkout-sum-row.lm-checkout-grand-total strong{color:var(--cart-green-dark);font:600 25px 'Cormorant Garamond',Georgia,serif}.lm-checkout-back{display:inline-block;margin-top:5px}.lm-checkout-success{max-width:760px;margin:22px auto 0;padding:48px 32px;border:1px solid #e7dfce;background:rgba(255,253,247,.7);text-align:center}.lm-checkout-success h2{margin:5px 0 12px;font:500 clamp(30px,3.6vw,42px) 'Cormorant Garamond',Georgia,serif}.lm-checkout-success>p:not(.lm-eyebrow){max-width:500px;margin:0 auto 24px;color:var(--cart-muted);font-size:12px;line-height:1.8}.lm-checkout-success-detail{display:grid;grid-template-columns:1fr 1fr;gap:10px 18px;max-width:470px;margin:0 auto 24px;padding:18px;border-top:1px solid var(--cart-line);border-bottom:1px solid var(--cart-line);text-align:left;font-size:11px}.lm-checkout-success-detail span{color:var(--cart-muted)}.lm-checkout-success-detail strong{text-align:right;color:var(--cart-green-dark)}.lm-checkout-success .lm-checkout-transfer-note{color:#5b6558}.lm-checkout-actions{display:flex;justify-content:center;flex-wrap:wrap;gap:10px}
+@media(max-width:1120px){.lm-cart-page{width:calc(100% - 40px)}.lm-cart-layout{grid-template-columns:minmax(0,1fr) 340px;gap:25px}.lm-cart-summary{padding:23px 21px}.lm-cart-thumb{flex-basis:78px;width:78px;height:104px}.lm-cart-product-card{gap:10px;min-width:230px}.lm-cart-table thead th,.lm-cart-table tbody td{padding-right:7px;padding-left:7px}.lm-cart-hero{margin-left:-20px;margin-right:-20px}}
+@media(max-width:850px){.lm-cart-layout,.lm-checkout-layout{grid-template-columns:minmax(0,1fr)}.lm-cart-summary{margin-top:5px}.lm-checkout-review{grid-row:1}.lm-cart-summary{max-width:none}.lm-cart-hero{min-height:205px}}
+@media(max-width:600px){.lm-cart-page{width:calc(100% - 30px);padding-bottom:45px}.lm-cart-hero{min-height:190px;margin-left:-15px;margin-right:-15px;margin-bottom:22px}.lm-cart-hero-inner{padding:24px 10px}.lm-cart-title{font-size:38px}.lm-cart-hero-subtitle{font-size:15px}.lm-cart-desktop-break{display:none}.lm-cart-select-all-row{align-items:flex-start;flex-direction:column;gap:8px}.lm-cart-table-wrap{margin-right:-2px;overflow-x:auto;padding-bottom:5px}.lm-cart-table{min-width:850px}.lm-cart-table thead th{padding-bottom:12px}.lm-cart-table tbody td{padding-top:13px;padding-bottom:13px}.lm-cart-actions{align-items:stretch;flex-direction:column}.lm-cart-actions .lm-btn,.lm-cart-actions .lm-cart-link{width:100%;justify-content:center;text-align:center}.lm-cart-summary{padding:23px 18px}.lm-cart-summary h2,.lm-checkout-review h2{font-size:28px}.lm-cart-summary-row.lm-cart-total{font-size:24px}.lm-cart-summary-row.lm-cart-total strong{font-size:25px}.lm-cart-service-row{gap:4px}.lm-cart-service-row small{font-size:11px}.lm-cart-editorial-note{padding-top:18px}.lm-cart-empty{padding:54px 18px}.lm-checkout-form-panel{padding:20px 15px}.lm-checkout-fields{grid-template-columns:minmax(0,1fr)}.lm-field-wide{grid-column:auto}.lm-checkout-success{padding:35px 18px}.lm-checkout-success-detail{grid-template-columns:1fr}}

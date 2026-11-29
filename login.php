@@ -3,8 +3,9 @@
  * Luồng đăng nhập khách hàng; kiểm tra thông tin và thiết lập session xác thực.
  */
 declare(strict_types=1);
-require_once __DIR__ . '/config.php';
+
 require_once __DIR__ . '/auth.php';
+require_once __DIR__ . '/config.php';
 
 if (lm_is_logged_in()) {
     header('Location: ' . lm_redirect_after_login());

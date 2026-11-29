@@ -21,5 +21,5 @@ try {
 } catch (PDOException $e) {
     exit('Không thể kết nối cơ sở dữ liệu. Hãy kiểm tra cấu hình database.');
 }
-?>
+
 
