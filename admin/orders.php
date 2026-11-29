@@ -54,83 +54,115 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
         if ($orderId < 1 || !in_array($newStatus, $orderStatuses, true) || !in_array($newPayment, $paymentStatuses, true)) {
             $error = 'Dữ liệu cập nhật không hợp lệ.';
         } else {
-            $check = $pdo->prepare("
-                SELECT
-                    id,
-                    user_id,
-                    ma_don_hang,
-                    trang_thai_don_hang,
-                    trang_thai_thanh_toan
-                FROM don_hang
-                WHERE id = :id
-                LIMIT 1
-            ");
-            $check->execute(['id' => $orderId]);
-            $existingOrder = $check->fetch();
+            try {
+                $pdo->beginTransaction();
 
-            if (!$existingOrder) {
-                $error = 'Không tìm thấy đơn hàng cần cập nhật.';
-            } else {
-                $update = $pdo->prepare(
-                    'UPDATE don_hang
-                     SET trang_thai_don_hang = :order_status,
-                         trang_thai_thanh_toan = :payment_status
-                     WHERE id = :id'
-                );
+                // Khóa đơn hàng để tránh hai thao tác cập nhật kho cùng lúc.
+                $check = $pdo->prepare("\n                    SELECT id, user_id, ma_don_hang,
+                           trang_thai_don_hang, trang_thai_thanh_toan, ton_kho_da_tru\n                    FROM don_hang\n                    WHERE id = :id\n                    LIMIT 1\n                    FOR UPDATE\n                ");
+                $check->execute(['id' => $orderId]);
+                $existingOrder = $check->fetch();
 
-$update->execute([
-    'order_status' => $newStatus,
-    'payment_status' => $newPayment,
-    'id' => $orderId,
-]);
+                if (!$existingOrder) {
+                    throw new RuntimeException('Không tìm thấy đơn hàng cần cập nhật.');
+                }
 
-$oldOrderStatus = (string) $existingOrder['trang_thai_don_hang'];
-$oldPaymentStatus = (string) $existingOrder['trang_thai_thanh_toan'];
+                $oldOrderStatus = (string)$existingOrder['trang_thai_don_hang'];
+                $oldPaymentStatus = (string)$existingOrder['trang_thai_thanh_toan'];
 
-$changes = [];
+                // Không mở lại đơn đã hủy để tránh trừ kho thiếu kiểm soát.
+                if ($oldOrderStatus === 'cancelled' && $newStatus !== 'cancelled') {
+                    throw new RuntimeException(
+                        'Đơn hàng đã hủy không thể mở lại. Vui lòng tạo đơn hàng mới.'
+                    );
+                }
 
-if ($oldOrderStatus !== $newStatus) {
-    $changes[] = 'Trạng thái đơn hàng: '
-        . order_status_label($oldOrderStatus)
-        . ' → '
-        . order_status_label($newStatus);
-}
+                /*
+                 * Chỉ hoàn kho đúng một lần khi đơn chuyển từ trạng thái
+                 * chưa hủy sang đã hủy. Nếu admin lưu lại đơn đã hủy,
+                 * điều kiện trạng thái cũ sẽ ngăn cộng kho lần thứ hai.
+                 */
+                if (
+                    $oldOrderStatus !== 'cancelled'
+                    && $newStatus === 'cancelled'
+                    && (int)($existingOrder['ton_kho_da_tru'] ?? 0) === 1
+                ) {
+                    $itemsStmt = $pdo->prepare("\n                        SELECT bien_the_id, so_luong\n                        FROM chi_tiet_don_hang\n                        WHERE don_hang_id = :order_id\n                        FOR UPDATE\n                    ");
+                    $itemsStmt->execute(['order_id' => $orderId]);
+                    $orderItemsForStock = $itemsStmt->fetchAll(PDO::FETCH_ASSOC);
 
-if ($oldPaymentStatus !== $newPayment) {
-    $changes[] = 'Thanh toán: '
-        . payment_status_label($oldPaymentStatus)
-        . ' → '
-        . payment_status_label($newPayment);
-}
+                    $restoreStockStmt = $pdo->prepare("\n                        UPDATE bien_the_sanpham\n                        SET so_luong_ton = so_luong_ton + :quantity\n                        WHERE id = :variant_id\n                    ");
 
-// Chỉ thông báo khi trạng thái đơn hàng hoặc thanh toán thực sự thay đổi.
-if ($changes) {
-    $statusNoticeTitles = [
-        'confirmed' => 'Đơn hàng được xác nhận',
-        'shipping' => 'Đơn hàng đang giao',
-        'delivered' => 'Đơn hàng giao thành công',
-        'cancelled' => 'Đơn hàng bị hủy',
-        'pending' => 'Đơn hàng đang chờ xác nhận',
-    ];
+                    foreach ($orderItemsForStock as $stockItem) {
+                        $variantId = (int)($stockItem['bien_the_id'] ?? 0);
+                        $quantity = (int)($stockItem['so_luong'] ?? 0);
 
-    $noticeTitle = $oldOrderStatus !== $newStatus
-        ? ($statusNoticeTitles[$newStatus] ?? 'Cập nhật đơn hàng')
-        : 'Cập nhật thanh toán đơn hàng';
+                        if ($variantId > 0 && $quantity > 0) {
+                            $restoreStockStmt->execute([
+                                'quantity' => $quantity,
+                                'variant_id' => $variantId,
+                            ]);
+                        }
+                    }
+                }
 
-    lm_create_notification(
-        $pdo,
-        (int) $existingOrder['user_id'],
-        'customer',
-        $noticeTitle . ' · ' . $existingOrder['ma_don_hang'],
-        implode('. ', $changes) . '.',
-        'order_update',
-        'thanhtoan.php?order=' . $orderId
-    );
-}
+                $update = $pdo->prepare("\n                    UPDATE don_hang\n                    SET trang_thai_don_hang = :order_status,\n                        trang_thai_thanh_toan = :payment_status,\n                        ton_kho_da_tru = CASE\n                            WHEN :stock_status = 'cancelled' THEN 0\n                            ELSE ton_kho_da_tru\n                        END\n                    WHERE id = :id\n                ");
+                $update->execute([
+                    'order_status' => $newStatus,
+                    'payment_status' => $newPayment,
+                    'stock_status' => $newStatus,
+                    'id' => $orderId,
+                ]);
 
+                $changes = [];
+                if ($oldOrderStatus !== $newStatus) {
+                    $changes[] = 'Trạng thái đơn hàng: '
+                        . order_status_label($oldOrderStatus)
+                        . ' → '
+                        . order_status_label($newStatus);
+                }
+                if ($oldPaymentStatus !== $newPayment) {
+                    $changes[] = 'Thanh toán: '
+                        . payment_status_label($oldPaymentStatus)
+                        . ' → '
+                        . payment_status_label($newPayment);
+                }
 
+                if ($changes) {
+                    $statusNoticeTitles = [
+                        'confirmed' => 'Đơn hàng được xác nhận',
+                        'shipping' => 'Đơn hàng đang giao',
+                        'delivered' => 'Đơn hàng giao thành công',
+                        'cancelled' => 'Đơn hàng bị hủy',
+                        'pending' => 'Đơn hàng đang chờ xác nhận',
+                    ];
+
+                    $noticeTitle = $oldOrderStatus !== $newStatus
+                        ? ($statusNoticeTitles[$newStatus] ?? 'Cập nhật đơn hàng')
+                        : 'Cập nhật thanh toán đơn hàng';
+
+                    lm_create_notification(
+                        $pdo,
+                        (int)$existingOrder['user_id'],
+                        'customer',
+                        $noticeTitle . ' · ' . $existingOrder['ma_don_hang'],
+                        implode('. ', $changes) . '.',
+                        'order_update',
+                        'thanhtoan.php?order=' . $orderId
+                    );
+                }
+
+                $pdo->commit();
                 header('Location: orders.php?updated=1' . ($viewId ? '&view=' . $viewId : ''));
                 exit;
+            } catch (Throwable $e) {
+                if ($pdo->inTransaction()) {
+                    $pdo->rollBack();
+                }
+                $error = $e instanceof RuntimeException
+                    ? $e->getMessage()
+                    : 'Không thể cập nhật đơn hàng. Vui lòng thử lại.';
+                error_log('[La Muse admin orders] ' . $e->getMessage());
             }
         }
     }
