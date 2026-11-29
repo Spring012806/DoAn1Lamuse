@@ -20,11 +20,44 @@ header('Content-Type: application/json; charset=utf-8');
 $sepayEnvironment = 'sandbox';
 $logFile = __DIR__ . '/sepay-test-log.txt';
 
+/**
+ * Ghi log hoạt động của Bank Webhook.
+ */
+function lm_sepay_bank_log(string $stage, array $details = []): void
+{
+    $entry = [
+        'time' => date(DATE_ATOM),
+        'channel' => 'bank_webhook',
+        'stage' => $stage,
+        'data' => $details,
+    ];
+
+    $line = json_encode(
+        $entry,
+        JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES
+    );
+
+    if (
+        $line === false ||
+        file_put_contents(
+            __DIR__ . '/sepay-test-log.txt',
+            $line . PHP_EOL,
+            FILE_APPEND | LOCK_EX
+        ) === false
+    ) {
+        error_log('[La Muse SePay Bank Webhook] Cannot write sepay-test-log.txt.');
+    }
+}
+
 // ==========================================
 // 1. CHỈ NHẬN POST
 // ==========================================
 
 if ($_SERVER['REQUEST_METHOD'] !== 'POST') {
+    lm_sepay_bank_log('rejected_method', [
+        'method' => $_SERVER['REQUEST_METHOD'] ?? ''
+    ]);
+
     http_response_code(405);
 
     echo json_encode([
@@ -42,6 +75,8 @@ if ($_SERVER['REQUEST_METHOD'] !== 'POST') {
 $rawData = file_get_contents('php://input');
 
 if ($rawData === false || $rawData === '') {
+    lm_sepay_bank_log('rejected_empty_request');
+
     http_response_code(400);
 
     echo json_encode([
@@ -52,9 +87,108 @@ if ($rawData === false || $rawData === '') {
     exit;
 }
 
+// ==========================================
+// 3. XÁC THỰC BANK WEBHOOK
+// ==========================================
+
+// SePay Sandbox hiện tại đang cấu hình No_Authen.
+//
+// Nếu chưa khai báo biến môi trường xác thực,
+// chỉ Sandbox mới mặc định sử dụng chế độ none.
+//
+// Khi chạy Live, bắt buộc cấu hình api_key
+// hoặc hmac_sha256.
+
+$bankAuthType = strtolower(trim(
+    (string) (getenv('SEPAY_BANK_WEBHOOK_AUTH_TYPE') ?: '')
+));
+
+// Mặc định No_Authen chỉ dành cho Sandbox.
+if ($bankAuthType === '' && $sepayEnvironment === 'sandbox') {
+    $bankAuthType = 'none';
+}
+
+$authenticated = false;
+
+// 3.1. Không xác thực: chỉ cho phép Sandbox.
+if (
+    $sepayEnvironment === 'sandbox' &&
+    $bankAuthType === 'none'
+) {
+    $authenticated = true;
+}
+
+// 3.2. Xác thực bằng API Key.
+elseif ($bankAuthType === 'api_key') {
+    $expectedApiKey = trim(
+        (string) (getenv('SEPAY_BANK_WEBHOOK_API_KEY') ?: '')
+    );
+
+    $authorization = (string) ($_SERVER['HTTP_AUTHORIZATION'] ?? '');
+
+    $providedApiKey = str_starts_with($authorization, 'Apikey ')
+        ? trim(substr($authorization, 7))
+        : '';
+
+    $authenticated = $expectedApiKey !== ''
+        && $providedApiKey !== ''
+        && hash_equals($expectedApiKey, $providedApiKey);
+}
+
+// 3.3. Xác thực bằng HMAC SHA256.
+elseif ($bankAuthType === 'hmac_sha256') {
+    $webhookSecret = trim(
+        (string) (getenv('SEPAY_WEBHOOK_SECRET') ?: '')
+    );
+
+    $signature = (string) ($_SERVER['HTTP_X_SEPAY_SIGNATURE'] ?? '');
+    $timestamp = (string) ($_SERVER['HTTP_X_SEPAY_TIMESTAMP'] ?? '');
+
+    $timestampValue = ctype_digit($timestamp)
+        ? (int) $timestamp
+        : 0;
+
+    $expectedSignature = $webhookSecret !== '' && $timestampValue > 0
+        ? 'sha256=' . hash_hmac(
+            'sha256',
+            $timestamp . '.' . $rawData,
+            $webhookSecret
+        )
+        : '';
+
+    $authenticated = $expectedSignature !== ''
+        && abs(time() - $timestampValue) <= 300
+        && hash_equals($expectedSignature, $signature);
+}
+
+// 3.4. Từ chối nếu xác thực thất bại.
+if (!$authenticated) {
+    error_log('[La Muse SePay Bank Webhook] Authentication rejected.');
+
+    lm_sepay_bank_log('rejected_authentication', [
+        'environment' => $sepayEnvironment,
+        'auth_type' => $bankAuthType !== '' ? $bankAuthType : 'not_set',
+    ]);
+
+    http_response_code(401);
+
+    echo json_encode([
+        'success' => false,
+        'message' => 'Unauthorized'
+    ], JSON_UNESCAPED_UNICODE);
+
+    exit;
+}
+
+// ==========================================
+// 4. GIẢI MÃ VÀ KIỂM TRA DỮ LIỆU
+// ==========================================
+
 $data = json_decode($rawData, true);
 
 if (!is_array($data)) {
+    lm_sepay_bank_log('rejected_json');
+
     http_response_code(400);
 
     echo json_encode([
@@ -67,6 +201,10 @@ if (!is_array($data)) {
 
 // Chỉ xử lý tiền vào.
 if (($data['transferType'] ?? '') !== 'in') {
+    lm_sepay_bank_log('ignored_non_incoming', [
+        'transaction_id' => $data['id'] ?? null
+    ]);
+
     http_response_code(200);
 
     echo json_encode([
@@ -80,7 +218,7 @@ if (($data['transferType'] ?? '') !== 'in') {
 try {
 
     // ==========================================
-    // 3. LẤY THÔNG TIN GIAO DỊCH
+    // 5. LẤY THÔNG TIN GIAO DỊCH
     // ==========================================
 
     $sepayId = trim((string) ($data['id'] ?? ''));
@@ -137,7 +275,7 @@ try {
     }
 
     // ==========================================
-    // 4. GHI FILE LOG
+    // 6. GHI DỮ LIỆU GIAO DỊCH VÀO FILE LOG
     // ==========================================
 
     $logContent =
@@ -161,14 +299,12 @@ try {
     }
 
     // ==========================================
-    // 5. BẮT ĐẦU GIAO DỊCH DATABASE
+    // 7. BẮT ĐẦU GIAO DỊCH DATABASE
     // ==========================================
 
     $pdo->beginTransaction();
 
     // Kiểm tra giao dịch đã tồn tại chưa.
-    // FOR UPDATE giúp khóa bản ghi khi xử lý đồng thời.
-
     $checkTransaction = $pdo->prepare("
         SELECT id
         FROM sepay_transactions
@@ -183,7 +319,7 @@ try {
     $existingTransaction = $checkTransaction->fetch();
 
     // ==========================================
-    // 6. TÌM ĐƠN HÀNG THEO NỘI DUNG CHUYỂN KHOẢN
+    // 8. TÌM ĐƠN HÀNG THEO NỘI DUNG CHUYỂN KHOẢN
     // ==========================================
 
     $matchedOrder = null;
@@ -240,7 +376,7 @@ try {
     }
 
     // ==========================================
-    // 7. LƯU HOẶC CẬP NHẬT GIAO DỊCH
+    // 9. LƯU HOẶC CẬP NHẬT GIAO DỊCH
     // ==========================================
 
     if ($existingTransaction !== false) {
@@ -335,13 +471,19 @@ try {
     }
 
     // ==========================================
-    // 8. HOÀN TẤT DATABASE
+    // 10. HOÀN TẤT DATABASE
     // ==========================================
 
     $pdo->commit();
 
+    lm_sepay_bank_log('database_committed', [
+        'transaction_id' => $transactionId,
+        'status' => $newStatus,
+        'order_code' => $matchedOrder['ma_don_hang'] ?? null,
+    ]);
+
     // ==========================================
-    // 9. TRẢ KẾT QUẢ CHO SEPAY
+    // 11. TRẢ KẾT QUẢ CHO SEPAY
     // ==========================================
 
     http_response_code(200);
@@ -351,19 +493,13 @@ try {
         'environment' => $sepayEnvironment,
         'transaction_id' => $transactionId,
         'transaction_status' => $newStatus,
-
         'order_matched' => $matchedOrder !== null,
-
         'order_code' => $matchedOrder['ma_don_hang'] ?? null,
-
         'order_id' => $matchedOrder['id'] ?? null,
-
         'order_updated' => false,
-
         'message' => $matchedOrder !== null
             ? 'Sandbox transaction matched successfully'
             : 'Transaction received but not matched'
-
     ], JSON_UNESCAPED_UNICODE);
 
 } catch (Throwable $e) {
@@ -376,6 +512,10 @@ try {
     error_log(
         'SePay webhook error: ' . $e->getMessage()
     );
+
+    lm_sepay_bank_log('database_or_processing_error', [
+        'message' => $e->getMessage()
+    ]);
 
     http_response_code(500);
 

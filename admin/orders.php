@@ -49,9 +49,8 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
     } else {
         $orderId = max(0, (int)($_POST['order_id'] ?? 0));
         $newStatus = (string)($_POST['trang_thai_don_hang'] ?? '');
-        $newPayment = (string)($_POST['trang_thai_thanh_toan'] ?? '');
 
-        if ($orderId < 1 || !in_array($newStatus, $orderStatuses, true) || !in_array($newPayment, $paymentStatuses, true)) {
+        if ($orderId < 1 || !in_array($newStatus, $orderStatuses, true)) {
             $error = 'Dữ liệu cập nhật không hợp lệ.';
         } else {
             $check = $pdo->prepare("
@@ -73,19 +72,16 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
             } else {
                 $update = $pdo->prepare(
                     'UPDATE don_hang
-                     SET trang_thai_don_hang = :order_status,
-                         trang_thai_thanh_toan = :payment_status
+                     SET trang_thai_don_hang = :order_status
                      WHERE id = :id'
                 );
 
 $update->execute([
     'order_status' => $newStatus,
-    'payment_status' => $newPayment,
     'id' => $orderId,
 ]);
 
 $oldOrderStatus = (string) $existingOrder['trang_thai_don_hang'];
-$oldPaymentStatus = (string) $existingOrder['trang_thai_thanh_toan'];
 
 $changes = [];
 
@@ -96,14 +92,7 @@ if ($oldOrderStatus !== $newStatus) {
         . order_status_label($newStatus);
 }
 
-if ($oldPaymentStatus !== $newPayment) {
-    $changes[] = 'Thanh toán: '
-        . payment_status_label($oldPaymentStatus)
-        . ' → '
-        . payment_status_label($newPayment);
-}
-
-// Chỉ thông báo khi trạng thái đơn hàng hoặc thanh toán thực sự thay đổi.
+// Chỉ thông báo khi trạng thái đơn hàng thực sự thay đổi.
 if ($changes) {
     $statusNoticeTitles = [
         'confirmed' => 'Đơn hàng được xác nhận',
@@ -281,7 +270,7 @@ require __DIR__ . '/admin-header.php';
             <div>
                 <div class="orders-detail-item"><span>Địa chỉ giao hàng</span><?= e($detailOrder['dia_chi']) ?>, <?= e($detailOrder['phuong_xa'] ?: '') ?>, <?= e($detailOrder['quan_huyen'] ?: '') ?>, <?= e($detailOrder['tinh_thanh'] ?: '') ?></div>
                 <div class="orders-detail-item"><span>Ngày đặt</span><?= e(date('d/m/Y H:i', strtotime($detailOrder['ngay_dat']))) ?></div>
-                <div class="orders-detail-item"><span>Thanh toán</span><?= e($detailOrder['phuong_thuc_thanh_toan'] === 'cod' ? 'Thanh toán khi nhận hàng (COD)' : 'Chuyển khoản') ?></div>
+                <div class="orders-detail-item"><span>Thanh toán</span><?= e($detailOrder['phuong_thuc_thanh_toan'] === 'cod' ? 'Thanh toán khi nhận hàng (COD)' : 'Chuyển khoản') ?> · <?= e(payment_status_label($detailOrder['trang_thai_thanh_toan'])) ?></div>
                 <div class="orders-detail-item"><span>Ghi chú</span><?= nl2br(e($detailOrder['ghi_chu'] ?: '—')) ?></div>
             </div>
         </div>
@@ -317,12 +306,6 @@ require __DIR__ . '/admin-header.php';
             <select id="order-status" name="trang_thai_don_hang">
                 <?php foreach ($orderStatuses as $option): ?>
                     <option value="<?= e($option) ?>" <?= $detailOrder['trang_thai_don_hang'] === $option ? 'selected' : '' ?>><?= e(order_status_label($option)) ?></option>
-                <?php endforeach; ?>
-            </select>
-            <label for="payment-status">Thanh toán:</label>
-            <select id="payment-status" name="trang_thai_thanh_toan">
-                <?php foreach ($paymentStatuses as $option): ?>
-                    <option value="<?= e($option) ?>" <?= $detailOrder['trang_thai_thanh_toan'] === $option ? 'selected' : '' ?>><?= e(payment_status_label($option)) ?></option>
                 <?php endforeach; ?>
             </select>
             <button class="orders-btn orders-btn-save" type="submit" onclick="return confirm('Bạn có chắc muốn cập nhật đơn hàng này?')">Lưu thay đổi</button>

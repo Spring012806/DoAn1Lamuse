@@ -157,6 +157,7 @@ CREATE TABLE IF NOT EXISTS `don_hang` (
   `giam_gia` decimal(12,2) NOT NULL DEFAULT '0.00',
   `thanh_tien` decimal(12,2) NOT NULL DEFAULT '0.00',
   `phuong_thuc_thanh_toan` enum('cod','bank_transfer') COLLATE utf8mb4_unicode_ci NOT NULL DEFAULT 'cod',
+  `nguon_thanh_toan` enum('legacy','pending','cod','manual_bank','sepay_live','sepay_sandbox','simulation') COLLATE utf8mb4_unicode_ci NOT NULL DEFAULT 'legacy',
   `trang_thai_thanh_toan` enum('unpaid','paid','refunded') COLLATE utf8mb4_unicode_ci NOT NULL DEFAULT 'unpaid',
   `trang_thai_don_hang` enum('pending','confirmed','shipping','delivered','cancelled') COLLATE utf8mb4_unicode_ci NOT NULL DEFAULT 'pending',
   `ngay_dat` datetime NOT NULL DEFAULT CURRENT_TIMESTAMP,
@@ -181,6 +182,71 @@ INSERT INTO `don_hang` (`id`, `ma_don_hang`, `user_id`, `ten_nguoi_nhan`, `so_di
 (6, 'LM26102709C863', 1, 'chằm', '0312456789', 'melbel@gmail.com', '123', NULL, NULL, NULL, NULL, 650000.00, 30000.00, 0.00, 680000.00, 'cod', 'unpaid', 'confirmed', '2026-10-27 10:28:36', '2026-11-14 19:42:01'),
 (7, 'LM261117EED375', 1, 'abv', '0312456789', 'melbel@gmail.com', '123', NULL, NULL, NULL, NULL, 1780000.00, 30000.00, 0.00, 1810000.00, 'bank_transfer', 'unpaid', 'cancelled', '2026-11-17 14:35:41', '2026-11-17 14:38:08'),
 (8, 'LM261117C340E8', 1, 'abv', '0312456789', 'melbel@gmail.com', '123', NULL, NULL, NULL, NULL, 2500000.00, 30000.00, 0.00, 2530000.00, 'cod', 'unpaid', 'pending', '2026-11-17 14:46:36', '2026-11-17 14:46:36');
+
+-- --------------------------------------------------------
+
+--
+-- Payment transaction tables
+--
+
+DROP TABLE IF EXISTS `sepay_payment_attempts`;
+CREATE TABLE IF NOT EXISTS `sepay_payment_attempts` (
+  `id` bigint UNSIGNED NOT NULL AUTO_INCREMENT,
+  `order_id` int UNSIGNED NOT NULL,
+  `invoice_number` varchar(60) COLLATE utf8mb4_unicode_ci NOT NULL,
+  `amount` decimal(12,2) NOT NULL,
+  `currency` char(3) COLLATE utf8mb4_unicode_ci NOT NULL DEFAULT 'VND',
+  `status` enum('created','paid','failed','cancelled') COLLATE utf8mb4_unicode_ci NOT NULL DEFAULT 'created',
+  `created_at` datetime NOT NULL DEFAULT CURRENT_TIMESTAMP,
+  `updated_at` datetime NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
+  PRIMARY KEY (`id`),
+  UNIQUE KEY `uq_sepay_invoice_number` (`invoice_number`),
+  KEY `idx_sepay_attempt_order_status` (`order_id`,`status`),
+  CONSTRAINT `fk_sepay_attempt_order` FOREIGN KEY (`order_id`) REFERENCES `don_hang` (`id`) ON DELETE CASCADE ON UPDATE CASCADE
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+
+DROP TABLE IF EXISTS `sepay_transactions`;
+CREATE TABLE IF NOT EXISTS `sepay_transactions` (
+  `id` bigint UNSIGNED NOT NULL AUTO_INCREMENT,
+  `transaction_id` varchar(100) NOT NULL COMMENT 'ID giao dịch từ SePay hoặc ID mô phỏng cũ',
+  `order_id` bigint UNSIGNED DEFAULT NULL COMMENT 'ID đơn hàng La Muse',
+  `order_code` varchar(50) DEFAULT NULL COMMENT 'Mã đơn hàng La Muse',
+  `amount` decimal(15,2) NOT NULL DEFAULT '0.00',
+  `transfer_content` varchar(255) DEFAULT NULL,
+  `account_number` varchar(50) DEFAULT NULL,
+  `bank_code` varchar(30) DEFAULT NULL,
+  `transaction_type` varchar(30) DEFAULT NULL,
+  `transaction_date` datetime DEFAULT NULL,
+  `raw_payload` longtext CHARACTER SET utf8mb4 COLLATE utf8mb4_bin DEFAULT NULL CHECK (json_valid(`raw_payload`)),
+  `status` enum('received','matched','unmatched','invalid') NOT NULL DEFAULT 'received',
+  `created_at` timestamp NULL DEFAULT CURRENT_TIMESTAMP,
+  PRIMARY KEY (`id`),
+  UNIQUE KEY `transaction_id` (`transaction_id`),
+  KEY `idx_sepay_order_id` (`order_id`),
+  KEY `idx_sepay_order_code` (`order_code`),
+  KEY `idx_sepay_status` (`status`),
+  KEY `idx_sepay_transaction_date` (`transaction_date`)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+
+DROP TABLE IF EXISTS `payment_simulations`;
+CREATE TABLE IF NOT EXISTS `payment_simulations` (
+  `id` bigint UNSIGNED NOT NULL AUTO_INCREMENT,
+  `transaction_code` varchar(100) NOT NULL,
+  `order_id` int UNSIGNED NOT NULL,
+  `order_code` varchar(30) NOT NULL,
+  `user_id` int UNSIGNED NOT NULL,
+  `amount` decimal(12,2) NOT NULL DEFAULT '0.00',
+  `status` enum('success','failed') NOT NULL DEFAULT 'success',
+  `payment_method` varchar(30) NOT NULL DEFAULT 'simulation',
+  `simulated_at` datetime NOT NULL DEFAULT CURRENT_TIMESTAMP,
+  `note` varchar(255) DEFAULT NULL,
+  PRIMARY KEY (`id`),
+  UNIQUE KEY `uq_simulation_transaction_code` (`transaction_code`),
+  KEY `idx_simulation_order_id` (`order_id`),
+  KEY `idx_simulation_user_id` (`user_id`),
+  KEY `idx_simulation_status` (`status`),
+  KEY `idx_simulation_time` (`simulated_at`)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
 
 -- --------------------------------------------------------
 
