@@ -1,4 +1,7 @@
 <?php
+/**
+ * Trang chi tiết sản phẩm và mã giao diện tương tác; lấy dữ liệu sản phẩm/biến thể rồi hỗ trợ chọn màu, size và thao tác mua hàng.
+ */
 declare(strict_types=1);
 require_once __DIR__ . '/config.php';
 

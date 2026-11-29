@@ -1,4 +1,7 @@
 <?php
+/**
+ * Các trang quản trị La Muse: truy vấn dữ liệu, xử lý biểu mẫu và kết xuất giao diện; các trang dùng bootstrap.php cho PDO, xác thực, CSRF và tiện ích chung.
+ */
 require_once __DIR__.'/bootstrap.php';require_admin();$pageTitle='Tồn kho & biến thể';$active='variants';$error='';
 if($_SERVER['REQUEST_METHOD']==='POST'){verify_csrf();$id=(int)($_POST['id']??0);try{if(($_POST['action']??'')==='delete'){$pdo->prepare("DELETE FROM bien_the_sanpham WHERE id=?")->execute([$id]);flash('success','Đã xóa biến thể.');}else{$product=(int)($_POST['san_pham_id']??0);$color=(int)($_POST['mau_sac_id']??0);$size=(int)($_POST['kich_thuoc_id']??0);
 // Tự sinh SKU từ mã sản phẩm + mã màu + size

@@ -1,3 +1,4 @@
+/* Lớp tiện ích xác thực dùng chung cho các trang cửa hàng, dựa trên session để kiểm tra người dùng và quyền quản trị. */
 @import url("https://fonts.googleapis.com/css2?family=DM+Sans:wght@400;500;600;700&family=Playfair+Display:wght@400;500;600;700&family=Playwrite+VN:wght@400&display=swap");
 
 /* ========================================

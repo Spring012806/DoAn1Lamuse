@@ -1,4 +1,7 @@
 <?php
+/**
+ * Endpoint API thông báo, chuẩn hóa phản hồi JSON và mã HTTP cho giao diện.
+ */
 declare(strict_types=1);
 
 if (session_status() !== PHP_SESSION_ACTIVE) {

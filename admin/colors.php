@@ -1,4 +1,7 @@
 <?php
+/**
+ * Các trang quản trị La Muse: xử lý yêu cầu quản trị, truy vấn dữ liệu và kết xuất giao diện. Các trang dùng bootstrap.php để xác thực, kết nối PDO, CSRF và tiện ích chung.
+ */
 require_once __DIR__.'/bootstrap.php';require_admin();$pageTitle='Màu sắc';$active='colors';
 if($_SERVER['REQUEST_METHOD']==='POST'){verify_csrf();$id=(int)($_POST['id']??0);try{if(($_POST['action']??'')==='delete'){$pdo->prepare("DELETE FROM mausac WHERE id=?")->execute([$id]);flash('success','Đã xóa màu sắc.');}else{$name=trim((string)($_POST['ten_mau']??''));$hex=strtoupper(trim((string)($_POST['ma_hex']??'#C9C2AE')));$status=(int)($_POST['trang_thai']??1);if($name===''||!preg_match('/^#[0-9A-F]{6}$/',$hex))throw new RuntimeException('Tên màu hoặc mã HEX không hợp lệ.');if($id)$pdo->prepare("UPDATE mausac SET ten_mau=?,ma_hex=?,trang_thai=? WHERE id=?")->execute([$name,$hex,$status,$id]);else $pdo->prepare("INSERT INTO mausac (ten_mau,ma_hex,trang_thai) VALUES (?,?,?)")->execute([$name,$hex,$status]);flash('success','Đã lưu màu sắc.');}}catch(Throwable $e){flash('error',$e instanceof PDOException?'Không thể lưu/xóa. Tên màu có thể đã tồn tại hoặc màu đang được biến thể sử dụng.':$e->getMessage());}redirect('colors.php');}
 $edit=null;if(isset($_GET['edit'])){$s=$pdo->prepare("SELECT * FROM mausac WHERE id=?");$s->execute([(int)$_GET['edit']]);$edit=$s->fetch();}

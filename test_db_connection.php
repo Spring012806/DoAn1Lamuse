@@ -1,4 +1,7 @@
 <?php
+/**
+ * Trang kiểm tra kết nối PDO, database hiện tại và danh sách bảng để chẩn đoán môi trường.
+ */
 declare(strict_types=1);
 
 $host = 'localhost';

@@ -1,3 +1,4 @@
+/* Trang giới thiệu La Muse cùng kiểu trình bày và điều khiển trình chiếu riêng. */
 document.addEventListener("DOMContentLoaded", function () {
   const track = document.getElementById("aboutGalleryTrack");
   const prevBtn = document.getElementById("aboutGalleryPrev");

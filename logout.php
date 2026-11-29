@@ -1,4 +1,7 @@
 <?php
+/**
+ * Luồng kết thúc phiên người dùng và chuyển hướng sau khi đăng xuất.
+ */
 declare(strict_types=1);
 if (session_status() !== PHP_SESSION_ACTIVE) {
     session_start();

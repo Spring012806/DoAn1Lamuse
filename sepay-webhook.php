@@ -1,4 +1,7 @@
 <?php
+/**
+ * Tiếp nhận webhook giao dịch ngân hàng, xác thực dữ liệu và xử lý tiền vào.
+ */
 declare(strict_types=1);
 
 /**

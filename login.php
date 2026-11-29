@@ -1,4 +1,7 @@
 <?php
+/**
+ * Luồng đăng nhập khách hàng; kiểm tra thông tin và thiết lập session xác thực.
+ */
 declare(strict_types=1);
 require_once __DIR__ . '/config.php';
 require_once __DIR__ . '/auth.php';

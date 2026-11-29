@@ -1,3 +1,4 @@
+/* Luồng checkout: kiểm tra phiên và giỏ hàng, xác minh dữ liệu nhận hàng, tạo đơn trong transaction và phối hợp thanh toán. */
 /* NỀN GRADIENT CHUYỂN ĐỘNG */
 body {
   min-height: 100vh;

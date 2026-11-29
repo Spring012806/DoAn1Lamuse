@@ -1,3 +1,4 @@
+/* Trang danh sách sản phẩm, dữ liệu hiển thị và các điều khiển lọc/sắp xếp sản phẩm. */
 (() => {
   const root = document.querySelector('.lm-products-page');
   if (!root) return;

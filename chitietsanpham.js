@@ -1,3 +1,4 @@
+/* Trang chi tiết sản phẩm và tài nguyên giao diện; lấy dữ liệu sản phẩm/biến thể, cho phép chọn thuộc tính và bắt đầu mua hàng. */
 document.addEventListener('DOMContentLoaded', () => {
   const product = window.LM_PRODUCT || {};
   const variants = Array.isArray(window.LM_VARIANTS) ? window.LM_VARIANTS : [];

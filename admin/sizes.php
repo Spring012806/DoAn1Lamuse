@@ -1,4 +1,7 @@
 <?php
+/**
+ * Các trang quản trị La Muse: xử lý yêu cầu quản trị, truy vấn dữ liệu và kết xuất giao diện. Các trang dùng bootstrap.php để xác thực, kết nối PDO, CSRF và tiện ích chung.
+ */
 require_once __DIR__.'/bootstrap.php';require_admin();$pageTitle='Kích thước';$active='sizes';
 if($_SERVER['REQUEST_METHOD']==='POST'){verify_csrf();$id=(int)($_POST['id']??0);try{if(($_POST['action']??'')==='delete'){$pdo->prepare("DELETE FROM kichthuoc WHERE id=?")->execute([$id]);flash('success','Đã xóa kích thước.');}else{$name=strtoupper(trim((string)($_POST['ten_size']??'')));$order=(int)($_POST['thu_tu']??0);$status=(int)($_POST['trang_thai']??1);if($name==='')throw new RuntimeException('Tên size là bắt buộc.');if($id)$pdo->prepare("UPDATE kichthuoc SET ten_size=?,thu_tu=?,trang_thai=? WHERE id=?")->execute([$name,$order,$status,$id]);else $pdo->prepare("INSERT INTO kichthuoc (ten_size,thu_tu,trang_thai) VALUES (?,?,?)")->execute([$name,$order,$status]);flash('success','Đã lưu kích thước.');}}catch(Throwable $e){flash('error',$e instanceof PDOException?'Không thể lưu/xóa. Size có thể trùng hoặc đang được biến thể sử dụng.':$e->getMessage());}redirect('sizes.php');}
 $edit=null;if(isset($_GET['edit'])){$s=$pdo->prepare("SELECT * FROM kichthuoc WHERE id=?");$s->execute([(int)$_GET['edit']]);$edit=$s->fetch();}

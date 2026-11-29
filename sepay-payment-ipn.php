@@ -1,4 +1,7 @@
 <?php
+/**
+ * Tiếp nhận IPN SePay, xác minh giao dịch và cập nhật trạng thái thanh toán/đơn hàng.
+ */
 declare(strict_types=1);
 
 require_once __DIR__ . '/config.php';

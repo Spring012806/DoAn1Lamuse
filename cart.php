@@ -1,4 +1,7 @@
 <?php
+/**
+ * Trang giỏ hàng; đọc giỏ từ session, nạp thông tin biến thể và hiển thị tổng tiền cùng các thao tác cập nhật.
+ */
 declare(strict_types=1);
 
 require_once __DIR__ . '/config.php';

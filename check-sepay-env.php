@@ -1,4 +1,7 @@
 <?php
+/**
+ * Công cụ kiểm tra các biến môi trường liên quan tới SePay.
+ */
 header('Content-Type: application/json; charset=utf-8');
 
 $keys = [

@@ -1,4 +1,7 @@
 <?php
+/**
+ * Các trang quản trị La Muse: truy vấn dữ liệu, xử lý biểu mẫu và kết xuất giao diện; các trang dùng bootstrap.php cho PDO, xác thực, CSRF và tiện ích chung.
+ */
 require_once __DIR__ . '/bootstrap.php';
 require_admin();
 $pageTitle = $pageTitle ?? 'Quản trị';

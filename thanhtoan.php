@@ -1,4 +1,7 @@
 <?php
+/**
+ * Luồng checkout: kiểm tra phiên và giỏ hàng, xác minh dữ liệu nhận hàng, tạo đơn trong transaction và phối hợp thanh toán.
+ */
 declare(strict_types=1);
 
 /*
@@ -761,9 +764,66 @@ require_once __DIR__ . '/header.php';
                 
 
                 <?php if (
-                    $order['phuong_thuc_thanh_toan'] === 'bank_transfer'
-                    && $order['trang_thai_thanh_toan'] === 'unpaid'
-                ): ?>
+    $order['phuong_thuc_thanh_toan'] === 'bank_transfer'
+    && $order['trang_thai_thanh_toan'] === 'unpaid'
+): ?>
+
+    <h3>Thanh toán an toàn qua SePay Sandbox</h3>
+
+    <p>
+        Mã đơn <?= lm_checkout_h($order['ma_don_hang']) ?> ·
+        Số tiền <?= lm_checkout_money($order['thanh_tien']) ?>.
+    </p>
+
+    <?php if ($gatewayReturn === 'success'): ?>
+
+        <div class="checkout-alert" role="status">
+            <strong>Đã tiếp nhận kết quả từ SePay!</strong>
+            <p>
+                La Muse đang chờ xác nhận giao dịch từ hệ thống SePay.
+                Vui lòng chờ trong giây lát.
+            </p>
+            <p>
+                Đơn hàng chưa được xác nhận thanh toán cho đến khi
+                IPN hợp lệ cập nhật database.
+            </p>
+        </div>
+
+        <a href="thanhtoan.php?order=<?= (int) $order['id'] ?>"
+           class="checkout-button">
+            KIỂM TRA TRẠNG THÁI THANH TOÁN
+        </a>
+
+    <?php else: ?>
+
+        <p>
+            Trạng thái chỉ chuyển thành đã thanh toán sau khi
+            SePay gửi IPN hợp lệ.
+        </p>
+
+        <form method="post" action="sepay-checkout.php">
+            <input
+                type="hidden"
+                name="csrf_token"
+                value="<?= lm_checkout_h($csrfToken) ?>"
+            >
+
+            <input
+                type="hidden"
+                name="order_id"
+                value="<?= (int) $order['id'] ?>"
+            >
+
+            <button type="submit" class="checkout-button">
+                THANH TOÁN QUA SEPAY
+            </button>
+        </form>
+
+    <?php endif; ?>
+
+<?php elseif (
+    $order['trang_thai_thanh_toan'] === 'paid'
+): ?>
 
                     <h3>Thanh toán an toàn qua SePay Sandbox</h3>
                     <p>

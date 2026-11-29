@@ -1,4 +1,7 @@
 <?php
+/**
+ * Đoạn chân trang dùng chung được các trang cửa hàng đưa vào bố cục.
+ */
 // Footer dùng chung cho các trang của La Muse.
 ?>
   <footer class="site-footer" id="contact">

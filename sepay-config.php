@@ -1,4 +1,7 @@
 <?php
+/**
+ * Đọc cấu hình SePay và ký các trường dữ liệu checkout.
+ */
 declare(strict_types=1);
 
 /**

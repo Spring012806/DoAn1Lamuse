@@ -1,3 +1,4 @@
+-- Lược đồ và dữ liệu khởi tạo database mà các luồng cửa hàng và quản trị sử dụng.
 -- phpMyAdmin SQL Dump
 -- version 5.2.3
 -- https://www.phpmyadmin.net/

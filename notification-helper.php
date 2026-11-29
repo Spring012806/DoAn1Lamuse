@@ -1,4 +1,7 @@
 <?php
+/**
+ * Các hàm nghiệp vụ tạo thông báo trong database cho khách hàng và quản trị.
+ */
 declare(strict_types=1);
 
 /**

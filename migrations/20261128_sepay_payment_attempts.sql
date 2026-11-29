@@ -1,3 +1,4 @@
+-- Migration tạo cấu trúc lưu các lần thử thanh toán SePay, phục vụ theo dõi giao dịch.
 -- Apply once to an existing La Muse database before enabling Gateway checkout.
 -- This migration is intentionally not executed automatically by PHP.
 CREATE TABLE IF NOT EXISTS `sepay_payment_attempts` (

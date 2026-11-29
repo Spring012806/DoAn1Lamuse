@@ -1,4 +1,8 @@
-<?php require_once __DIR__ . '/header.php'; ?>
+<?php
+/**
+ * Trang chủ cửa hàng, kết hợp nội dung giới thiệu với dữ liệu sản phẩm nổi bật.
+ */
+require_once __DIR__ . '/header.php'; ?>
 
   <main>
     <section class="hero" aria-label="La Muse — Người dệt những giấc mơ">

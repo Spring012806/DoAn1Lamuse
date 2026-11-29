@@ -1,4 +1,7 @@
 <?php
+/**
+ * API bật/tắt yêu thích bằng session sau khi kiểm tra sản phẩm tồn tại và đang kinh doanh.
+ */
 declare(strict_types=1);
 require_once __DIR__ . '/config.php';
 if (session_status() !== PHP_SESSION_ACTIVE) session_start();

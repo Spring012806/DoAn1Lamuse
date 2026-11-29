@@ -1,4 +1,7 @@
 <?php
+/**
+ * Lớp tiện ích xác thực dùng chung cho các trang cửa hàng, dựa trên session để kiểm tra người dùng và quyền quản trị.
+ */
 declare(strict_types=1);
 
 if (session_status() !== PHP_SESSION_ACTIVE) {

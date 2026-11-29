@@ -1,3 +1,4 @@
+/* JavaScript dùng chung cho các tương tác của trang chủ La Muse. */
 const $ = (selector, scope = document) => scope.querySelector(selector);
 const $$ = (selector, scope = document) => [...scope.querySelectorAll(selector)];
 

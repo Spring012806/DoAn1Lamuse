@@ -1,4 +1,7 @@
 <?php
+/**
+ * Endpoint xử lý các thao tác giỏ hàng từ giao diện và trả phản hồi JSON.
+ */
 declare(strict_types=1);
 require_once __DIR__ . '/config.php';
 if (session_status() !== PHP_SESSION_ACTIVE) {

@@ -1,4 +1,7 @@
 <?php
+/**
+ * Luồng đăng ký khách hàng; kiểm tra dữ liệu biểu mẫu và tạo tài khoản.
+ */
 declare(strict_types=1);
 require_once __DIR__ . '/config.php';
 require_once __DIR__ . '/auth.php';

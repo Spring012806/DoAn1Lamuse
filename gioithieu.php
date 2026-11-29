@@ -1,4 +1,7 @@
 <?php
+/**
+ * Trang giới thiệu thương hiệu và các kiểu trình bày/ tương tác dành riêng cho trang này.
+ */
 $pageTitle = 'Giới thiệu | La Muse';
 require_once __DIR__ . '/header.php';
 ?>

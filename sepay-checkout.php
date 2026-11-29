@@ -1,4 +1,7 @@
 <?php
+/**
+ * Tạo và chuyển tiếp phiên thanh toán SePay cho đơn hàng đã được ứng dụng chuẩn bị.
+ */
 declare(strict_types=1);
 
 require_once __DIR__ . '/auth.php';

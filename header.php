@@ -1,4 +1,7 @@
 <?php
+/**
+ * Phần đầu giao diện cửa hàng, cung cấp điều hướng và các thành phần dùng chung cho những trang công khai.
+ */
 // Header dùng chung cho các trang La Muse.
 if (session_status() !== PHP_SESSION_ACTIVE) {
     session_start();

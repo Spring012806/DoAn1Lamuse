@@ -1,4 +1,7 @@
 <?php
+/**
+ * Trang tài khoản khách hàng; kết hợp dữ liệu session và cơ sở dữ liệu với các tiện ích định dạng cục bộ.
+ */
 declare(strict_types=1);
 
 require_once __DIR__ . '/auth.php';

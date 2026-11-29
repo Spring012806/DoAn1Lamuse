@@ -1,4 +1,7 @@
 <?php
+/**
+ * Cấu hình dùng chung, khởi tạo kết nối PDO tới cơ sở dữ liệu cho các trang PHP.
+ */
 $host = 'localhost';
 $dbname = 'lamuse'; // Phải trùng tên database trong phpMyAdmin
 $username = 'root';

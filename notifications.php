@@ -1,4 +1,7 @@
 <?php
+/**
+ * Trang và tài nguyên giao diện thông báo; hiển thị danh sách, số chưa đọc và thao tác trạng thái.
+ */
 declare(strict_types=1);
 
 if (session_status() !== PHP_SESSION_ACTIVE) {

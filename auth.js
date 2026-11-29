@@ -1,3 +1,4 @@
+/* Thành phần xác thực người dùng; cung cấp trạng thái đăng nhập, phân quyền và tiện ích liên quan cho các trang cửa hàng. */
 'use strict';
 
 document.addEventListener('click', function (event) {

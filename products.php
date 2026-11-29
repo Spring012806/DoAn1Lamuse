@@ -1,4 +1,7 @@
 <?php
+/**
+ * Trang danh sách sản phẩm, dữ liệu hiển thị và các điều khiển lọc/sắp xếp sản phẩm.
+ */
 // Trang danh sách sản phẩm La Muse — dữ liệu lấy trực tiếp từ MySQL.
 require_once __DIR__ . '/config.php';
 

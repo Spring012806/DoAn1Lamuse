@@ -1,4 +1,7 @@
 <?php
+/**
+ * Các trang quản trị La Muse: xử lý yêu cầu quản trị, truy vấn dữ liệu và kết xuất giao diện. Các trang dùng bootstrap.php để xác thực, kết nối PDO, CSRF và tiện ích chung.
+ */
 require_once __DIR__.'/bootstrap.php';require_admin();$pageTitle='Danh mục';$active='categories';$error='';
 if($_SERVER['REQUEST_METHOD']==='POST'){verify_csrf();$id=(int)($_POST['id']??0);$action=$_POST['action']??'save';
 try{
