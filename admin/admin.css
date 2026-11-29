@@ -1,13 +1,10 @@
-<<<<<<< HEAD
 /* Các trang quản trị La Muse: truy vấn dữ liệu, xử lý biểu mẫu và kết xuất giao diện; các trang dùng bootstrap.php cho PDO, xác thực, CSRF và tiện ích chung. */
-=======
 /* =========================================================
    LA MUSE ADMINISTRATION
    Main stylesheet
    ========================================================= */
 
 /* 1. FONTS */
->>>>>>> 14a6c7c4360f76e055757e4ff30df052a295dc34
 @import url('https://fonts.googleapis.com/css2?family=DM+Sans:wght@400;500;600;700&family=Playfair+Display:wght@400;500;600&display=swap');
 
 

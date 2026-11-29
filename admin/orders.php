@@ -59,23 +59,6 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
             try {
                 $pdo->beginTransaction();
 
-<<<<<<< HEAD
-            if (!$existingOrder) {
-                $error = 'Không tìm thấy đơn hàng cần cập nhật.';
-            } else {
-                $update = $pdo->prepare(
-                    'UPDATE don_hang
-                     SET trang_thai_don_hang = :order_status
-                     WHERE id = :id'
-                );
-
-$update->execute([
-    'order_status' => $newStatus,
-    'id' => $orderId,
-]);
-
-$oldOrderStatus = (string) $existingOrder['trang_thai_don_hang'];
-=======
                 // Khóa đơn hàng để tránh hai thao tác cập nhật kho cùng lúc.
                 $check = $pdo->prepare("\n                    SELECT id, user_id, ma_don_hang,
                            trang_thai_don_hang, trang_thai_thanh_toan, ton_kho_da_tru\n                    FROM don_hang\n                    WHERE id = :id\n                    LIMIT 1\n                    FOR UPDATE\n                ");
@@ -88,7 +71,6 @@ $oldOrderStatus = (string) $existingOrder['trang_thai_don_hang'];
 
                 $oldOrderStatus = (string)$existingOrder['trang_thai_don_hang'];
                 $oldPaymentStatus = (string)$existingOrder['trang_thai_thanh_toan'];
->>>>>>> 14a6c7c4360f76e055757e4ff30df052a295dc34
 
                 // Không mở lại đơn đã hủy để tránh trừ kho thiếu kiểm soát.
                 if ($oldOrderStatus === 'cancelled' && $newStatus !== 'cancelled') {
@@ -111,23 +93,11 @@ $oldOrderStatus = (string) $existingOrder['trang_thai_don_hang'];
                     $itemsStmt->execute(['order_id' => $orderId]);
                     $orderItemsForStock = $itemsStmt->fetchAll(PDO::FETCH_ASSOC);
 
-<<<<<<< HEAD
-// Chỉ thông báo khi trạng thái đơn hàng thực sự thay đổi.
-if ($changes) {
-    $statusNoticeTitles = [
-        'confirmed' => 'Đơn hàng được xác nhận',
-        'shipping' => 'Đơn hàng đang giao',
-        'delivered' => 'Đơn hàng giao thành công',
-        'cancelled' => 'Đơn hàng bị hủy',
-        'pending' => 'Đơn hàng đang chờ xác nhận',
-    ];
-=======
                     $restoreStockStmt = $pdo->prepare("\n                        UPDATE bien_the_sanpham\n                        SET so_luong_ton = so_luong_ton + :quantity\n                        WHERE id = :variant_id\n                    ");
 
                     foreach ($orderItemsForStock as $stockItem) {
                         $variantId = (int)($stockItem['bien_the_id'] ?? 0);
                         $quantity = (int)($stockItem['so_luong'] ?? 0);
->>>>>>> 14a6c7c4360f76e055757e4ff30df052a295dc34
 
                         if ($variantId > 0 && $quantity > 0) {
                             $restoreStockStmt->execute([

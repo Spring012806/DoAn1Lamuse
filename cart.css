@@ -1,4 +1,4 @@
-<<<<<<< HEAD
+@import url('https://fonts.googleapis.com/css2?family=Cormorant+Garamond:wght@400;500;600&family=DM+Sans:wght@400;500;600&family=Parisienne&display=swap');
 /* Trang giỏ hàng; đọc giỏ từ session, nạp thông tin biến thể và hiển thị tổng tiền cùng các thao tác cập nhật. */
 /* LA MUSE — CART PAGE */
 .lm-cart-page {
@@ -44,10 +44,6 @@
     color: var(--cart-green-dark); font-size: 12px; line-height: 1.6;
 }
 .lm-cart-alert.is-error { border-color: #e7c9bd; background: #fff5f0; color: #8b3d2e; }
-=======
-@import url('https://fonts.googleapis.com/css2?family=Cormorant+Garamond:wght@400;500;600&family=DM+Sans:wght@400;500;600&family=Parisienne&display=swap');
->>>>>>> 14a6c7c4360f76e055757e4ff30df052a295dc34
-
 /* LA MUSE — French heritage cart / checkout */
 .lm-cart-page{
  --cart-cream:#f8f3e5;--cart-paper:#fbf7ec;--cart-green:#31583b;--cart-green-dark:#203f2c;

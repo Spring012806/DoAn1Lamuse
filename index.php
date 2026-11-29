@@ -1,12 +1,10 @@
 <?php
-<<<<<<< HEAD
 /**
  * Trang chủ cửa hàng, kết hợp nội dung giới thiệu với dữ liệu sản phẩm nổi bật.
  */
-require_once __DIR__ . '/header.php'; ?>
-=======
+require_once __DIR__ . '/header.php'; 
 require_once __DIR__ . '/config.php';
->>>>>>> 14a6c7c4360f76e055757e4ff30df052a295dc34
+
 
 function lm_home_h($value): string {
     return htmlspecialchars((string)($value ?? ''), ENT_QUOTES | ENT_SUBSTITUTE, 'UTF-8');

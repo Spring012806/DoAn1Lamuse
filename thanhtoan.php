@@ -28,8 +28,6 @@ if ($userId <= 0) {
     exit('Phiên đăng nhập không hợp lệ.');
 }
 
-<<<<<<< HEAD
-=======
 /*
 |--------------------------------------------------------------------------
 | 2. CẤU HÌNH NGÂN HÀNG NHẬN TIỀN
@@ -41,7 +39,6 @@ if ($userId <= 0) {
 $bankCode = 'VCB';
 $bankAccount = '1050043200';
 $bankAccountName = 'LA MUSE';
->>>>>>> 14a6c7c4360f76e055757e4ff30df052a295dc34
 $shippingFeeDefault = 30000;
 
 /*
@@ -810,11 +807,7 @@ require_once __DIR__ . '/header.php';
     && $order['trang_thai_thanh_toan'] === 'unpaid'
 ): ?>
 
-<<<<<<< HEAD
     <h3>Thanh toán an toàn qua SePay Sandbox</h3>
-=======
-                    <h3>Quét mã QR Vietcombank để chuyển khoản</h3>
->>>>>>> 14a6c7c4360f76e055757e4ff30df052a295dc34
 
     <p>
         Mã đơn <?= lm_checkout_h($order['ma_don_hang']) ?> ·
@@ -866,75 +859,6 @@ require_once __DIR__ . '/header.php';
         </form>
 
     <?php endif; ?>
-
-<?php elseif (
-    $order['trang_thai_thanh_toan'] === 'paid'
-): ?>
-
-                    <h3>Thanh toán an toàn qua SePay Sandbox</h3>
-                    <p>
-                        Mã đơn <?= lm_checkout_h($order['ma_don_hang']) ?> ·
-                        Số tiền <?= lm_checkout_money($order['thanh_tien']) ?>.
-                        Trạng thái chỉ chuyển thành đã thanh toán sau khi SePay gửi IPN hợp lệ.
-                    </p>
-<<<<<<< HEAD
-                    <form method="post" action="sepay-checkout.php">
-                        <input type="hidden" name="csrf_token" value="<?= lm_checkout_h($csrfToken) ?>">
-                        <input type="hidden" name="order_id" value="<?= (int) $order['id'] ?>">
-                        <button type="submit" class="checkout-button">THANH TOÁN QUA SEPAY</button>
-                    </form>
-=======
-
-                    <div class="payment-qr">
-                        <img
-                            src="<?= lm_checkout_h($qrUrl) ?>"
-                            alt="Mã QR thanh toán đơn hàng La Muse"
-                            style="display:block;width:100%;max-width:300px;height:auto;margin:20px auto;"
-                        >
-
-                        <p>
-                            Ngân hàng:
-                            <strong>Vietcombank</strong>
-                        </p>
-
-                        <p>
-                            Chủ tài khoản:
-                            <strong>LA MUSE</strong>
-                        </p>
-
-                        <p>
-                            Số tài khoản:
-                            <strong><?= lm_checkout_h($bankAccount) ?></strong>
-                            <button
-                                type="button"
-                                onclick="navigator.clipboard.writeText('<?= lm_checkout_h($bankAccount) ?>')"
-                            >
-                               Sao chép
-                            </button>
-                        </p>
-
-                        <p>
-                            Số tiền cần chuyển:
-                            <strong>
-                                <?= lm_checkout_money($order['thanh_tien']) ?>
-                            </strong>
-                            
-                        </p>
-
-                        <p>
-                            Nội dung chuyển khoản:
-                            <strong>
-                                <?= lm_checkout_h($order['ma_don_hang']) ?>
-                            </strong>
-                            
-                        </p>
-
-                        <p>
-                            <strong>Trạng thái:</strong>
-                            Chờ quản trị viên xác nhận thanh toán.
-                        </p>
-                    </div>
->>>>>>> 14a6c7c4360f76e055757e4ff30df052a295dc34
 
                 <?php elseif (
                     $order['trang_thai_thanh_toan'] === 'paid'
