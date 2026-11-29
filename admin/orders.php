@@ -71,12 +71,19 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
 
                 $oldOrderStatus = (string)$existingOrder['trang_thai_don_hang'];
                 $oldPaymentStatus = (string)$existingOrder['trang_thai_thanh_toan'];
+                // Form này chỉ cập nhật trạng thái đơn hàng, nên giữ nguyên
+                // trạng thái thanh toán trừ trường hợp hủy đơn đã thanh toán.
+                $newPayment = $oldPaymentStatus;
 
                 // Không mở lại đơn đã hủy để tránh trừ kho thiếu kiểm soát.
                 if ($oldOrderStatus === 'cancelled' && $newStatus !== 'cancelled') {
                     throw new RuntimeException(
                         'Đơn hàng đã hủy không thể mở lại. Vui lòng tạo đơn hàng mới.'
                     );
+                }
+
+                if ($newStatus === 'cancelled' && $oldPaymentStatus === 'paid') {
+                    $newPayment = 'refunded';
                 }
 
                 /*
