@@ -485,3 +485,61 @@ COMMIT;
 /*!40101 SET CHARACTER_SET_CLIENT=@OLD_CHARACTER_SET_CLIENT */;
 /*!40101 SET CHARACTER_SET_RESULTS=@OLD_CHARACTER_SET_RESULTS */;
 /*!40101 SET COLLATION_CONNECTION=@OLD_COLLATION_CONNECTION */;
+
+
+-- La Muse: bổ sung quản lý khu vực và lựa chọn nội dung trang chủ.
+-- Chạy trong database lamuse sau khi đã chạy SQL trang_chu_noi_dung trước đó.
+
+CREATE TABLE IF NOT EXISTS trang_chu_khu_vuc (
+    ma_khu_vuc VARCHAR(40) NOT NULL,
+    hien_thi TINYINT(1) NOT NULL DEFAULT 1,
+    thu_tu INT NOT NULL DEFAULT 0,
+    PRIMARY KEY (ma_khu_vuc)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+
+CREATE TABLE IF NOT EXISTS trang_chu_san_pham (
+    san_pham_id INT NOT NULL,
+    thu_tu INT NOT NULL DEFAULT 0,
+    PRIMARY KEY (san_pham_id),
+    KEY idx_trang_chu_san_pham_order (thu_tu)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+
+CREATE TABLE IF NOT EXISTS trang_chu_danh_muc (
+    danh_muc_id INT NOT NULL,
+    thu_tu INT NOT NULL DEFAULT 0,
+    PRIMARY KEY (danh_muc_id),
+    KEY idx_trang_chu_danh_muc_order (thu_tu)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+
+INSERT INTO trang_chu_khu_vuc (ma_khu_vuc,hien_thi,thu_tu) VALUES
+('collections',1,1),('story',1,2),('categories',1,3),
+('featured',1,4),('new',1,5),('sale',1,6)
+ON DUPLICATE KEY UPDATE ma_khu_vuc=VALUES(ma_khu_vuc);
+
+
+
+-- La Muse: đánh dấu đơn hàng đã trừ tồn kho hay chưa.
+-- Đơn hàng cũ mặc định = 0 để khi hủy không tự động cộng kho sai.
+ALTER TABLE `don_hang`
+    ADD COLUMN `ton_kho_da_tru` TINYINT(1) NOT NULL DEFAULT 0
+    COMMENT '1: tồn kho đã được trừ; 0: chưa trừ hoặc đã hoàn kho';
+
+
+
+
+-- Chạy một lần trong phpMyAdmin, chọn CSDL lamuse.
+-- Không thay đổi hoặc xóa dữ liệu trong các bảng sản phẩm/biến thể hiện có.
+CREATE TABLE IF NOT EXISTS `lich_su_bien_the` (
+  `id` BIGINT UNSIGNED NOT NULL AUTO_INCREMENT,
+  `bien_the_id` INT NULL,
+  `sku_snapshot` VARCHAR(60) NOT NULL,
+  `hanh_dong` ENUM('create','update','delete') NOT NULL,
+  `du_lieu_cu` JSON NULL,
+  `du_lieu_moi` JSON NULL,
+  `nguoi_thuc_hien` INT NULL,
+  `thoi_gian` DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
+  PRIMARY KEY (`id`),
+  KEY `idx_lich_su_bien_the_id` (`bien_the_id`),
+  KEY `idx_lich_su_bien_the_time` (`thoi_gian`),
+  KEY `idx_lich_su_bien_the_actor` (`nguoi_thuc_hien`)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
