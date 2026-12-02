@@ -1,7 +1,4 @@
 <?php
-/**
- * Luồng checkout: kiểm tra phiên và giỏ hàng, xác minh dữ liệu nhận hàng, tạo đơn trong transaction và phối hợp thanh toán.
- */
 declare(strict_types=1);
 
 /*
@@ -10,6 +7,11 @@ declare(strict_types=1);
 |--------------------------------------------------------------------------
 */
 
+
+/**
+ * Luồng checkout: kiểm tra phiên và giỏ hàng, xác minh dữ liệu nhận hàng,
+ * tạo đơn trong transaction và phối hợp thanh toán SePay.
+ */
 require_once __DIR__ . '/auth.php';
 require_once __DIR__ . '/config.php';
 require_once __DIR__ . '/notification-helper.php';
@@ -30,15 +32,10 @@ if ($userId <= 0) {
 
 /*
 |--------------------------------------------------------------------------
-| 2. CẤU HÌNH NGÂN HÀNG NHẬN TIỀN
+| 2. CẤU HÌNH CHECKOUT
 |--------------------------------------------------------------------------
-| VietQR sử dụng mã ngân hàng VCB của Vietcombank.
-| QR sẽ tự điền số tiền và mã đơn hàng.
 */
 
-$bankCode = 'VCB';
-$bankAccount = '1050043200';
-$bankAccountName = 'LA MUSE';
 $shippingFeeDefault = 30000;
 
 /*
@@ -103,9 +100,10 @@ $order = null;
 $orderItems = [];
 
 $gatewayReturn = (string) ($_GET['gateway_return'] ?? '');
+
 if (in_array($gatewayReturn, ['success', 'error', 'cancel'], true)) {
     $gatewayNotice = $gatewayReturn === 'success'
-        ? 'SePay đã chuyển bạn quay lại. Trạng thái đơn sẽ được xác nhận riêng qua IPN.'
+        ? 'SePay đã chuyển bạn quay lại. La Muse đang chờ xác nhận giao dịch qua IPN.'
         : ($gatewayReturn === 'cancel'
             ? 'Bạn đã hủy thao tác thanh toán. Đơn hàng vẫn đang chờ thanh toán.'
             : 'SePay chưa hoàn tất giao dịch. Đơn hàng vẫn đang chờ xác nhận.');
@@ -122,22 +120,18 @@ $formValues = [
 
 /*
 |--------------------------------------------------------------------------
-| 5. XỬ LÝ THANH TOÁN GIẢ LẬP
+| 5. XỬ LÝ THANH TOÁN
 |--------------------------------------------------------------------------
-| Nhánh này được xử lý riêng.
-| Không tạo đơn hàng mới.
-| Không gọi webhook SePay.
-| Không ghi vào sepay_transactions.
-| Chỉ ghi vào payment_simulations.
+| Không xác nhận thanh toán bằng dữ liệu trình duyệt.
+| Trạng thái paid chỉ được cập nhật bởi Gateway IPN đã xác thực.
+|--------------------------------------------------------------------------
 */
-
-// Thanh toán chỉ được xác nhận bởi Gateway IPN đã xác thực.
 
 /*
 |--------------------------------------------------------------------------
-| 5.2. XỬ LÝ TẠO ĐƠN HÀNG BÌNH THƯỜNG
+| 5.1. XỬ LÝ TẠO ĐƠN HÀNG BÌNH THƯỜNG
 |--------------------------------------------------------------------------
-| Thanh toán Checkout được khởi tạo bởi sepay-checkout.php.
+| Thanh toán SePay Checkout được khởi tạo riêng bởi sepay-checkout.php.
 */
 
 if (
@@ -157,18 +151,23 @@ if (
     $formValues['fullname'] = trim(
         (string) ($_POST['fullname'] ?? '')
     );
+
     $formValues['phone'] = trim(
         (string) ($_POST['phone'] ?? '')
     );
+
     $formValues['email'] = trim(
         (string) ($_POST['email'] ?? '')
     );
+
     $formValues['address'] = trim(
         (string) ($_POST['address'] ?? '')
     );
+
     $formValues['note'] = trim(
         (string) ($_POST['note'] ?? '')
     );
+
     $formValues['payment'] = (string) ($_POST['payment'] ?? 'cod');
 
     try {
@@ -433,6 +432,7 @@ if (
             WHERE id = :user_id
             LIMIT 1
         ");
+
         $userStmt->execute(['user_id' => $userId]);
 
         if (!$userStmt->fetchColumn()) {
@@ -663,7 +663,7 @@ if (
 |--------------------------------------------------------------------------
 | 6. ĐỌC ĐƠN HÀNG VỪA TẠO
 |--------------------------------------------------------------------------
-| Chỉ chủ sở hữu đơn hàng mới được xem thông tin và QR.
+| Chỉ chủ sở hữu đơn hàng mới được xem thông tin.
 */
 
 $orderId = filter_input(INPUT_GET, 'order', FILTER_VALIDATE_INT);
@@ -712,7 +712,6 @@ if ($orderId !== false && $orderId !== null && $orderId > 0) {
 
         $itemStmt->execute(['id' => $orderId]);
         $orderItems = $itemStmt->fetchAll(PDO::FETCH_ASSOC);
-
     }
 }
 
@@ -791,8 +790,6 @@ require_once __DIR__ . '/header.php';
         </div>
     <?php endif; ?>
 
-    
-
     <div class="checkout-layout">
 
         <?php if ($order): ?>
@@ -800,65 +797,67 @@ require_once __DIR__ . '/header.php';
             <section class="checkout-form">
                 <h2>Đơn hàng của bạn</h2>
 
-                
-
                 <?php if (
-    $order['phuong_thuc_thanh_toan'] === 'bank_transfer'
-    && $order['trang_thai_thanh_toan'] === 'unpaid'
-): ?>
+                    $order['phuong_thuc_thanh_toan'] === 'bank_transfer'
+                    && $order['trang_thai_thanh_toan'] === 'unpaid'
+                ): ?>
 
-    <h3>Thanh toán an toàn qua SePay Sandbox</h3>
+                    <h3>Thanh toán an toàn qua SePay</h3>
 
-    <p>
-        Mã đơn <?= lm_checkout_h($order['ma_don_hang']) ?> ·
-        Số tiền <?= lm_checkout_money($order['thanh_tien']) ?>.
-    </p>
+                    <p>
+                        Mã đơn <?= lm_checkout_h($order['ma_don_hang']) ?> ·
+                        Số tiền <?= lm_checkout_money($order['thanh_tien']) ?>.
+                    </p>
 
-    <?php if ($gatewayReturn === 'success'): ?>
+                    <?php if ($gatewayReturn === 'success'): ?>
 
-        <div class="checkout-alert" role="status">
-            <strong>Đã tiếp nhận kết quả từ SePay!</strong>
-            <p>
-                La Muse đang chờ xác nhận giao dịch từ hệ thống SePay.
-                Vui lòng chờ trong giây lát.
-            </p>
-            <p>
-                Đơn hàng chưa được xác nhận thanh toán cho đến khi
-                IPN hợp lệ cập nhật database.
-            </p>
-        </div>
+                        <div class="checkout-alert" role="status">
+                            <strong>SePay đã tiếp nhận yêu cầu thanh toán!</strong>
 
-        <a href="thanhtoan.php?order=<?= (int) $order['id'] ?>"
-           class="checkout-button">
-            KIỂM TRA TRẠNG THÁI THANH TOÁN
-        </a>
+                            <p>
+                                La Muse đang chờ xác nhận giao dịch từ hệ thống SePay.
+                                Vui lòng chờ trong giây lát.
+                            </p>
 
-    <?php else: ?>
+                            <p>
+                                Đơn hàng chỉ được xác nhận đã thanh toán sau khi
+                                hệ thống nhận và xác thực IPN hợp lệ từ SePay.
+                            </p>
+                        </div>
 
-        <p>
-            Trạng thái chỉ chuyển thành đã thanh toán sau khi
-            SePay gửi IPN hợp lệ.
-        </p>
+                        <a
+                            href="thanhtoan.php?order=<?= (int) $order['id'] ?>"
+                            class="checkout-button"
+                        >
+                            KIỂM TRA TRẠNG THÁI THANH TOÁN
+                        </a>
 
-        <form method="post" action="sepay-checkout.php">
-            <input
-                type="hidden"
-                name="csrf_token"
-                value="<?= lm_checkout_h($csrfToken) ?>"
-            >
+                    <?php else: ?>
 
-            <input
-                type="hidden"
-                name="order_id"
-                value="<?= (int) $order['id'] ?>"
-            >
+                        <p>
+                            Trạng thái thanh toán sẽ được tự động cập nhật
+                            sau khi SePay gửi IPN hợp lệ.
+                        </p>
 
-            <button type="submit" class="checkout-button">
-                THANH TOÁN QUA SEPAY
-            </button>
-        </form>
+                        <form method="post" action="sepay-checkout.php">
+                            <input
+                                type="hidden"
+                                name="csrf_token"
+                                value="<?= lm_checkout_h($csrfToken) ?>"
+                            >
 
-    <?php endif; ?>
+                            <input
+                                type="hidden"
+                                name="order_id"
+                                value="<?= (int) $order['id'] ?>"
+                            >
+
+                            <button type="submit" class="checkout-button">
+                                THANH TOÁN QUA SEPAY
+                            </button>
+                        </form>
+
+                    <?php endif; ?>
 
                 <?php elseif (
                     $order['trang_thai_thanh_toan'] === 'paid'
@@ -885,8 +884,21 @@ require_once __DIR__ . '/header.php';
                             <strong>Thanh toán SePay Sandbox thành công!</strong>
 
                             <p>
-                                Giao dịch thử nghiệm đã được xác nhận.
+                                Đây là giao dịch thử nghiệm được thực hiện trước đó.
                                 Không phải giao dịch tiền thật.
+                            </p>
+                        </div>
+
+                    <?php elseif (
+                        $order['nguon_thanh_toan'] === 'sepay_live'
+                    ): ?>
+
+                        <div class="checkout-alert" role="status">
+                            <strong>Thanh toán SePay thành công!</strong>
+
+                            <p>
+                                Giao dịch Production đã được SePay xác nhận.
+                                Cảm ơn nàng đã lựa chọn La Muse!
                             </p>
                         </div>
 
@@ -1119,10 +1131,11 @@ require_once __DIR__ . '/header.php';
                         >
 
                         <span class="option-content">
-                            <strong>Chuyển khoản qua tài khoản ngân hàng</strong>
+                            <strong>Thanh toán trực tuyến qua SePay</strong>
                             <small>
-                                Quét QR Vietcombank và chuyển đúng số tiền
-                                cùng nội dung mã đơn hàng.
+                                Thanh toán an toàn qua cổng thanh toán SePay.
+                                Trạng thái đơn hàng được cập nhật sau khi
+                                xác thực giao dịch thành công.
                             </small>
                         </span>
                     </label>

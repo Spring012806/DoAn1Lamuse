@@ -1,43 +1,38 @@
 <?php
-/**
- * Tiếp nhận webhook giao dịch ngân hàng, xác thực dữ liệu và xử lý tiền vào.
- */
 declare(strict_types=1);
 
-/**
- * La Muse - SePay Webhook
- * GIAI ĐOẠN KIỂM THỬ SANDBOX
- *
- * Chức năng:
- * 1. Nhận webhook từ SePay.
- * 2. Ghi dữ liệu vào sepay-test-log.txt.
- * 3. Lưu giao dịch vào sepay_transactions.
- * 4. Tự động đối chiếu mã đơn hàng và số tiền.
- * 5. Không tự động cập nhật đơn hàng thành paid.
- */
+// ============================================================
+// 1. NẠP CẤU HÌNH VÀ HÀM THÔNG BÁO
+// ============================================================
 
 require_once __DIR__ . '/config.php';
+require_once __DIR__ . '/notification-helper.php';
 
 header('Content-Type: application/json; charset=utf-8');
 
 $sepayEnvironment = 'sandbox';
-$logFile = __DIR__ . '/sepay-test-log.txt';
 
-/**
- * Ghi log hoạt động của Bank Webhook.
- */
-function lm_sepay_bank_log(string $stage, array $details = []): void
-{
+
+// ============================================================
+// 2. HÀM GHI LOG
+// ============================================================
+
+function lm_sepay_bank_log(
+    string $stage,
+    array $details = []
+): void {
+
     $entry = [
         'time' => date(DATE_ATOM),
         'channel' => 'bank_webhook',
         'stage' => $stage,
-        'data' => $details,
+        'data' => $details
     ];
 
     $line = json_encode(
         $entry,
-        JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES
+        JSON_UNESCAPED_UNICODE |
+        JSON_UNESCAPED_SLASHES
     );
 
     if (
@@ -48,15 +43,68 @@ function lm_sepay_bank_log(string $stage, array $details = []): void
             FILE_APPEND | LOCK_EX
         ) === false
     ) {
-        error_log('[La Muse SePay Bank Webhook] Cannot write sepay-test-log.txt.');
+        error_log(
+            '[La Muse SePay] Cannot write webhook log.'
+        );
     }
 }
 
-// ==========================================
-// 1. CHỈ NHẬN POST
-// ==========================================
 
-if ($_SERVER['REQUEST_METHOD'] !== 'POST') {
+// ============================================================
+// 3. HÀM CHUẨN HÓA SỐ TIỀN
+// ============================================================
+
+function lm_sepay_format_amount($amount): string
+{
+    return number_format(
+        (float) $amount,
+        2,
+        '.',
+        ''
+    );
+}
+
+
+// ============================================================
+// 4. HÀM KIỂM TRA NGÀY GIAO DỊCH
+// ============================================================
+
+function lm_sepay_valid_datetime($value): ?string
+{
+    if (!is_string($value) || trim($value) === '') {
+        return null;
+    }
+
+    $date = DateTime::createFromFormat(
+        '!Y-m-d H:i:s',
+        trim($value)
+    );
+
+    $errors = DateTime::getLastErrors();
+
+    if (
+        $date === false ||
+        (
+            $errors !== false &&
+            (
+                $errors['warning_count'] > 0 ||
+                $errors['error_count'] > 0
+            )
+        )
+    ) {
+        return null;
+    }
+
+    return $date->format('Y-m-d H:i:s');
+}
+
+
+// ============================================================
+// 5. CHỈ NHẬN PHƯƠNG THỨC POST
+// ============================================================
+
+if (($_SERVER['REQUEST_METHOD'] ?? '') !== 'POST') {
+
     lm_sepay_bank_log('rejected_method', [
         'method' => $_SERVER['REQUEST_METHOD'] ?? ''
     ]);
@@ -71,13 +119,15 @@ if ($_SERVER['REQUEST_METHOD'] !== 'POST') {
     exit;
 }
 
-// ==========================================
-// 2. ĐỌC VÀ KIỂM TRA JSON
-// ==========================================
+
+// ============================================================
+// 6. ĐỌC DỮ LIỆU JSON
+// ============================================================
 
 $rawData = file_get_contents('php://input');
 
 if ($rawData === false || $rawData === '') {
+
     lm_sepay_bank_log('rejected_empty_request');
 
     http_response_code(400);
@@ -90,30 +140,30 @@ if ($rawData === false || $rawData === '') {
     exit;
 }
 
-// ==========================================
-// 3. XÁC THỰC BANK WEBHOOK
-// ==========================================
 
-// SePay Sandbox hiện tại đang cấu hình No_Authen.
-//
-// Nếu chưa khai báo biến môi trường xác thực,
-// chỉ Sandbox mới mặc định sử dụng chế độ none.
-//
-// Khi chạy Live, bắt buộc cấu hình api_key
-// hoặc hmac_sha256.
+// ============================================================
+// 7. XÁC THỰC BANK WEBHOOK
+// ============================================================
+
+// Sandbox mặc định sử dụng No_Authen.
+// Khi chạy Live phải cấu hình phương thức xác thực riêng.
 
 $bankAuthType = strtolower(trim(
     (string) (getenv('SEPAY_BANK_WEBHOOK_AUTH_TYPE') ?: '')
 ));
 
-// Mặc định No_Authen chỉ dành cho Sandbox.
-if ($bankAuthType === '' && $sepayEnvironment === 'sandbox') {
+if (
+    $bankAuthType === '' &&
+    $sepayEnvironment === 'sandbox'
+) {
     $bankAuthType = 'none';
 }
 
 $authenticated = false;
 
-// 3.1. Không xác thực: chỉ cho phép Sandbox.
+
+// 7.1. Không xác thực - chỉ cho phép Sandbox.
+
 if (
     $sepayEnvironment === 'sandbox' &&
     $bankAuthType === 'none'
@@ -121,37 +171,61 @@ if (
     $authenticated = true;
 }
 
-// 3.2. Xác thực bằng API Key.
+
+// 7.2. Xác thực bằng API Key.
+
 elseif ($bankAuthType === 'api_key') {
+
     $expectedApiKey = trim(
         (string) (getenv('SEPAY_BANK_WEBHOOK_API_KEY') ?: '')
     );
 
-    $authorization = (string) ($_SERVER['HTTP_AUTHORIZATION'] ?? '');
+    $authorization = (string) (
+        $_SERVER['HTTP_AUTHORIZATION'] ?? ''
+    );
 
-    $providedApiKey = str_starts_with($authorization, 'Apikey ')
+    $providedApiKey = str_starts_with(
+        $authorization,
+        'Apikey '
+    )
         ? trim(substr($authorization, 7))
         : '';
 
-    $authenticated = $expectedApiKey !== ''
-        && $providedApiKey !== ''
-        && hash_equals($expectedApiKey, $providedApiKey);
+    $authenticated = (
+        $expectedApiKey !== '' &&
+        $providedApiKey !== '' &&
+        hash_equals(
+            $expectedApiKey,
+            $providedApiKey
+        )
+    );
 }
 
-// 3.3. Xác thực bằng HMAC SHA256.
+
+// 7.3. Xác thực bằng HMAC SHA256.
+
 elseif ($bankAuthType === 'hmac_sha256') {
+
     $webhookSecret = trim(
         (string) (getenv('SEPAY_WEBHOOK_SECRET') ?: '')
     );
 
-    $signature = (string) ($_SERVER['HTTP_X_SEPAY_SIGNATURE'] ?? '');
-    $timestamp = (string) ($_SERVER['HTTP_X_SEPAY_TIMESTAMP'] ?? '');
+    $signature = (string) (
+        $_SERVER['HTTP_X_SEPAY_SIGNATURE'] ?? ''
+    );
+
+    $timestamp = (string) (
+        $_SERVER['HTTP_X_SEPAY_TIMESTAMP'] ?? ''
+    );
 
     $timestampValue = ctype_digit($timestamp)
         ? (int) $timestamp
         : 0;
 
-    $expectedSignature = $webhookSecret !== '' && $timestampValue > 0
+    $expectedSignature = (
+        $webhookSecret !== '' &&
+        $timestampValue > 0
+    )
         ? 'sha256=' . hash_hmac(
             'sha256',
             $timestamp . '.' . $rawData,
@@ -159,18 +233,24 @@ elseif ($bankAuthType === 'hmac_sha256') {
         )
         : '';
 
-    $authenticated = $expectedSignature !== ''
-        && abs(time() - $timestampValue) <= 300
-        && hash_equals($expectedSignature, $signature);
+    $authenticated = (
+        $expectedSignature !== '' &&
+        abs(time() - $timestampValue) <= 300 &&
+        hash_equals(
+            $expectedSignature,
+            $signature
+        )
+    );
 }
 
-// 3.4. Từ chối nếu xác thực thất bại.
+
+// 7.4. Từ chối nếu xác thực thất bại.
+
 if (!$authenticated) {
-    error_log('[La Muse SePay Bank Webhook] Authentication rejected.');
 
     lm_sepay_bank_log('rejected_authentication', [
         'environment' => $sepayEnvironment,
-        'auth_type' => $bankAuthType !== '' ? $bankAuthType : 'not_set',
+        'auth_type' => $bankAuthType
     ]);
 
     http_response_code(401);
@@ -183,13 +263,15 @@ if (!$authenticated) {
     exit;
 }
 
-// ==========================================
-// 4. GIẢI MÃ VÀ KIỂM TRA DỮ LIỆU
-// ==========================================
+
+// ============================================================
+// 8. GIẢI MÃ JSON
+// ============================================================
 
 $data = json_decode($rawData, true);
 
 if (!is_array($data)) {
+
     lm_sepay_bank_log('rejected_json');
 
     http_response_code(400);
@@ -202,8 +284,13 @@ if (!is_array($data)) {
     exit;
 }
 
-// Chỉ xử lý tiền vào.
+
+// ============================================================
+// 9. CHỈ XỬ LÝ TIỀN VÀO
+// ============================================================
+
 if (($data['transferType'] ?? '') !== 'in') {
+
     lm_sepay_bank_log('ignored_non_incoming', [
         'transaction_id' => $data['id'] ?? null
     ]);
@@ -218,18 +305,32 @@ if (($data['transferType'] ?? '') !== 'in') {
     exit;
 }
 
+
+// ============================================================
+// 10. XỬ LÝ GIAO DỊCH
+// ============================================================
+
 try {
 
-    // ==========================================
-    // 5. LẤY THÔNG TIN GIAO DỊCH
-    // ==========================================
+    // --------------------------------------------------------
+    // 10.1. LẤY THÔNG TIN GIAO DỊCH
+    // --------------------------------------------------------
 
-    $sepayId = trim((string) ($data['id'] ?? ''));
+    $sepayId = trim(
+        (string) ($data['id'] ?? '')
+    );
 
     $referenceCode = trim(
         (string) ($data['referenceCode'] ?? '')
     );
 
+    if ($sepayId === '' && $referenceCode === '') {
+        throw new RuntimeException(
+            'Missing SePay transaction ID'
+        );
+    }
+
+    // Ưu tiên ID giao dịch SePay.
     $transactionId = 'sandbox-' . (
         $sepayId !== '' ? $sepayId : $referenceCode
     );
@@ -240,19 +341,17 @@ try {
         !is_numeric($amountRaw) ||
         (float) $amountRaw <= 0
     ) {
-        throw new RuntimeException('Invalid transfer amount');
+        throw new RuntimeException(
+            'Invalid transfer amount'
+        );
     }
 
-    // Chuẩn hóa số tiền thành chuỗi 2 chữ số thập phân.
-    $amount = number_format(
-        (float) $amountRaw,
-        2,
-        '.',
-        ''
-    );
+    $amount = lm_sepay_format_amount($amountRaw);
 
     $content = trim((string) (
-        $data['content'] ?? $data['description'] ?? ''
+        $data['content'] ??
+        $data['description'] ??
+        ''
     ));
 
     $accountNumber = trim(
@@ -267,51 +366,116 @@ try {
         (string) ($data['transferType'] ?? '')
     );
 
-    $transactionDate = $data['transactionDate'] ?? null;
+    $transactionDate = lm_sepay_valid_datetime(
+        $data['transactionDate'] ?? null
+    );
 
     if (
-        $transactionId === 'sandbox-' ||
         $accountNumber === '' ||
         $bankCode === ''
     ) {
-        throw new RuntimeException('Missing transaction data');
+        throw new RuntimeException(
+            'Missing bank transaction data'
+        );
     }
 
-    // ==========================================
-    // 6. GHI DỮ LIỆU GIAO DỊCH VÀO FILE LOG
-    // ==========================================
+    $rawPayload = json_encode(
+        $data,
+        JSON_UNESCAPED_UNICODE |
+        JSON_UNESCAPED_SLASHES
+    );
+
+    if ($rawPayload === false) {
+        throw new RuntimeException(
+            'Cannot encode transaction payload'
+        );
+    }
+
+
+    // --------------------------------------------------------
+    // 10.2. GHI LOG GIAO DỊCH
+    // --------------------------------------------------------
 
     $logContent =
-        date('Y-m-d H:i:s')
-        . ' | '
-        . json_encode(
-            $data,
-            JSON_UNESCAPED_UNICODE |
-            JSON_UNESCAPED_SLASHES
-        )
-        . PHP_EOL;
+        date('Y-m-d H:i:s') .
+        ' | ' .
+        $rawPayload .
+        PHP_EOL;
 
     if (
         file_put_contents(
-            $logFile,
+            __DIR__ . '/sepay-test-log.txt',
             $logContent,
             FILE_APPEND | LOCK_EX
         ) === false
     ) {
-        throw new RuntimeException('Cannot write log file');
+        throw new RuntimeException(
+            'Cannot write transaction log'
+        );
     }
 
-    // ==========================================
-    // 7. BẮT ĐẦU GIAO DỊCH DATABASE
-    // ==========================================
+
+    // --------------------------------------------------------
+    // 10.3. BẮT ĐẦU TRANSACTION DATABASE
+    // --------------------------------------------------------
 
     $pdo->beginTransaction();
 
-    // Kiểm tra giao dịch đã tồn tại chưa.
+
+    // --------------------------------------------------------
+    // 10.4. TẠO BẢN GHI HOẶC LẤY GIAO DỊCH ĐÃ TỒN TẠI
+    // --------------------------------------------------------
+
+    // transaction_id có UNIQUE nên một giao dịch chỉ có
+    // một bản ghi trong database.
+    //
+    // Nếu SePay gửi lại cùng ID, không tạo thêm bản ghi.
+
+    $insertTransaction = $pdo->prepare("
+        INSERT INTO sepay_transactions (
+            transaction_id,
+            amount,
+            transfer_content,
+            account_number,
+            bank_code,
+            transaction_type,
+            transaction_date,
+            raw_payload,
+            status
+        ) VALUES (
+            :transaction_id,
+            :amount,
+            :transfer_content,
+            :account_number,
+            :bank_code,
+            :transaction_type,
+            :transaction_date,
+            :raw_payload,
+            'received'
+        )
+        ON DUPLICATE KEY UPDATE
+            id = LAST_INSERT_ID(id)
+    ");
+
+    $insertTransaction->execute([
+        ':transaction_id' => $transactionId,
+        ':amount' => $amount,
+        ':transfer_content' => $content,
+        ':account_number' => $accountNumber,
+        ':bank_code' => $bankCode,
+        ':transaction_type' => $transactionType,
+        ':transaction_date' => $transactionDate,
+        ':raw_payload' => $rawPayload
+    ]);
+
+
+    // Đọc bản ghi và khóa trong transaction hiện tại.
+
     $checkTransaction = $pdo->prepare("
-        SELECT id
+        SELECT *
         FROM sepay_transactions
         WHERE transaction_id = :transaction_id
+        LIMIT 1
         FOR UPDATE
     ");
 
@@ -319,175 +483,287 @@ try {
         ':transaction_id' => $transactionId
     ]);
 
-    $existingTransaction = $checkTransaction->fetch();
+    $existingTransaction = $checkTransaction->fetch(
+        PDO::FETCH_ASSOC
+    );
 
-    // ==========================================
-    // 8. TÌM ĐƠN HÀNG THEO NỘI DUNG CHUYỂN KHOẢN
-    // ==========================================
+    if (!$existingTransaction) {
+        throw new RuntimeException(
+            'Cannot read transaction record'
+        );
+    }
+
+
+    // --------------------------------------------------------
+    // 10.5. KIỂM TRA GIAO DỊCH ĐÃ ĐƯỢC XỬ LÝ THÀNH CÔNG
+    // --------------------------------------------------------
+
+    if ($existingTransaction['status'] === 'matched') {
+
+        $pdo->commit();
+
+        lm_sepay_bank_log('duplicate_already_matched', [
+            'transaction_id' => $transactionId
+        ]);
+
+        http_response_code(200);
+
+        echo json_encode([
+            'success' => true,
+            'duplicate' => true,
+            'transaction_id' => $transactionId,
+            'transaction_status' => 'matched',
+            'order_updated' => false,
+            'message' => 'Transaction already processed'
+        ], JSON_UNESCAPED_UNICODE);
+
+        exit;
+    }
+
+
+    // --------------------------------------------------------
+    // 10.6. TÌM MÃ ĐƠN HÀNG TRONG NỘI DUNG CHUYỂN KHOẢN
+    // --------------------------------------------------------
 
     $matchedOrder = null;
     $newStatus = 'unmatched';
 
     if ($content !== '') {
 
+        // Lấy những đơn hàng có mã xuất hiện trong nội dung.
         $orderQuery = $pdo->prepare("
             SELECT
                 id,
                 ma_don_hang,
+                user_id,
                 thanh_tien,
                 phuong_thuc_thanh_toan,
                 trang_thai_thanh_toan,
                 trang_thai_don_hang
             FROM don_hang
-            WHERE ma_don_hang = :order_code
-            LIMIT 1
+            WHERE LOCATE(ma_don_hang, :content) > 0
             FOR UPDATE
         ");
 
         $orderQuery->execute([
-            ':order_code' => $content
+            ':content' => $content
         ]);
 
-        $order = $orderQuery->fetch();
+        $candidateOrders = $orderQuery->fetchAll(
+            PDO::FETCH_ASSOC
+        );
 
-        if ($order !== false) {
 
-            // Chỉ ghép đơn chuyển khoản,
-            // chưa thanh toán và chưa bị hủy.
+        // Kiểm tra ranh giới mã đơn hàng.
+
+        $validCandidates = [];
+
+        foreach ($candidateOrders as $candidate) {
+
+            $orderCode = (string) $candidate['ma_don_hang'];
+
+            $pattern =
+                '/(?<![A-Za-z0-9])' .
+                preg_quote($orderCode, '/') .
+                '(?![A-Za-z0-9])/i';
+
+            if (preg_match($pattern, $content) === 1) {
+                $validCandidates[] = $candidate;
+            }
+        }
+
+
+        // Chỉ chấp nhận duy nhất một mã đơn hàng.
+
+        if (count($validCandidates) === 1) {
+
+            $matchedOrder = $validCandidates[0];
 
             $isValidOrder =
-                $order['phuong_thuc_thanh_toan'] === 'bank_transfer'
-                && $order['trang_thai_thanh_toan'] === 'unpaid'
-                && $order['trang_thai_don_hang'] !== 'cancelled';
+                $matchedOrder['phuong_thuc_thanh_toan']
+                    === 'bank_transfer'
+                &&
+                $matchedOrder['trang_thai_thanh_toan']
+                    === 'unpaid'
+                &&
+                $matchedOrder['trang_thai_don_hang']
+                    !== 'cancelled';
 
-            // So sánh chính xác số tiền.
-            $orderAmount = number_format(
-                (float) $order['thanh_tien'],
-                2,
-                '.',
-                ''
+            $orderAmount = lm_sepay_format_amount(
+                $matchedOrder['thanh_tien']
             );
+
+
+            // Kiểm tra phương thức, trạng thái và số tiền.
 
             if (
                 $isValidOrder &&
                 $amount === $orderAmount
             ) {
-                $matchedOrder = $order;
-                $newStatus = 'matched';
+
+                // --------------------------------------------
+                // 10.7. CẬP NHẬT ĐƠN HÀNG
+                // --------------------------------------------
+
+                $updateOrder = $pdo->prepare("
+                    UPDATE don_hang
+                    SET
+                        trang_thai_thanh_toan = 'paid',
+                        nguon_thanh_toan = 'sepay_sandbox'
+                    WHERE
+                        id = :order_id
+                        AND phuong_thuc_thanh_toan = 'bank_transfer'
+                        AND trang_thai_thanh_toan = 'unpaid'
+                        AND trang_thai_don_hang <> 'cancelled'
+                ");
+
+                $updateOrder->execute([
+                    ':order_id' => $matchedOrder['id']
+                ]);
+
+
+                // Chỉ được coi là thành công nếu cập nhật
+                // thực sự tác động đúng một đơn hàng.
+
+                if ($updateOrder->rowCount() === 1) {
+
+                    $newStatus = 'matched';
+
+
+                    // ----------------------------------------
+                    // 10.8. GỬI THÔNG BÁO CHO KHÁCH HÀNG
+                    // ----------------------------------------
+
+                    // Lấy thông tin đơn hàng vừa thanh toán.
+                    $orderId = (int) $matchedOrder['id'];
+
+                    $orderCode = (string) $matchedOrder['ma_don_hang'];
+
+
+                    // Tiêu đề thông báo có mã đơn hàng.
+                    $notificationTitle =
+                        'Thanh toán thành công · ' . $orderCode;
+
+
+                    // Nội dung thông báo.
+                    $notificationMessage =
+                        'Đơn hàng ' . $orderCode .
+                        ' đã được thanh toán thành công. ' .
+                        'La Muse cảm ơn bạn đã lựa chọn chúng tôi!';
+
+
+                    // Đường dẫn xem chi tiết đơn hàng.
+                    $notificationLink =
+                        'thanhtoan.php?order=' . $orderId;
+
+
+                    // Tạo thông báo cho khách hàng.
+                    lm_create_notification(
+                        $pdo,
+                        (int) $matchedOrder['user_id'],
+                        'customer',
+                        $notificationTitle,
+                        $notificationMessage,
+                        'payment_success',
+                        $notificationLink
+                    );
+
+                } else {
+
+                    $newStatus = 'invalid';
+                }
+
+            } else {
+
+                // Có mã đơn nhưng không đủ điều kiện
+                // hoặc số tiền không khớp.
+
+                $newStatus = 'invalid';
             }
+
+        } elseif (count($validCandidates) > 1) {
+
+            // Nội dung chứa nhiều mã đơn khác nhau.
+            // Không tự ý chọn một đơn hàng.
+
+            $newStatus = 'invalid';
+            $matchedOrder = null;
         }
     }
 
-    // ==========================================
-    // 9. LƯU HOẶC CẬP NHẬT GIAO DỊCH
-    // ==========================================
 
-    if ($existingTransaction !== false) {
+    // --------------------------------------------------------
+    // 10.9. CẬP NHẬT BẢN GHI GIAO DỊCH
+    // --------------------------------------------------------
 
-        // Giao dịch đã tồn tại:
-        // Cập nhật lại để hỗ trợ đối chiếu giao dịch cũ.
+    $updateTransaction = $pdo->prepare("
+        UPDATE sepay_transactions
+        SET
+            order_id = :order_id,
+            order_code = :order_code,
+            amount = :amount,
+            transfer_content = :transfer_content,
+            account_number = :account_number,
+            bank_code = :bank_code,
+            transaction_type = :transaction_type,
+            transaction_date = :transaction_date,
+            raw_payload = :raw_payload,
+            status = :status
+        WHERE transaction_id = :transaction_id
+    ");
 
-        $updateTransaction = $pdo->prepare("
-            UPDATE sepay_transactions
-            SET
-                order_id = :order_id,
-                order_code = :order_code,
-                amount = :amount,
-                transfer_content = :transfer_content,
-                account_number = :account_number,
-                bank_code = :bank_code,
-                transaction_type = :transaction_type,
-                transaction_date = :transaction_date,
-                raw_payload = :raw_payload,
-                status = :status
-            WHERE transaction_id = :transaction_id
-        ");
+    $updateTransaction->execute([
 
-        $updateTransaction->execute([
-            ':order_id' => $matchedOrder['id'] ?? null,
-            ':order_code' => $matchedOrder['ma_don_hang'] ?? null,
-            ':amount' => $amount,
-            ':transfer_content' => $content,
-            ':account_number' => $accountNumber,
-            ':bank_code' => $bankCode,
-            ':transaction_type' => $transactionType,
-            ':transaction_date' => $transactionDate,
-            ':raw_payload' => json_encode(
-                $data,
-                JSON_UNESCAPED_UNICODE |
-                JSON_UNESCAPED_SLASHES
-            ),
-            ':status' => $newStatus,
-            ':transaction_id' => $transactionId
-        ]);
+        ':order_id' => $matchedOrder['id'] ?? null,
 
-    } else {
+        ':order_code' => $matchedOrder['ma_don_hang'] ?? null,
 
-        // Giao dịch mới:
-        // Thêm bản ghi vào database.
+        ':amount' => $amount,
 
-        $insertTransaction = $pdo->prepare("
-            INSERT INTO sepay_transactions (
-                transaction_id,
-                order_id,
-                order_code,
-                amount,
-                transfer_content,
-                account_number,
-                bank_code,
-                transaction_type,
-                transaction_date,
-                raw_payload,
-                status
-            ) VALUES (
-                :transaction_id,
-                :order_id,
-                :order_code,
-                :amount,
-                :transfer_content,
-                :account_number,
-                :bank_code,
-                :transaction_type,
-                :transaction_date,
-                :raw_payload,
-                :status
-            )
-        ");
+        ':transfer_content' => $content,
 
-        $insertTransaction->execute([
-            ':transaction_id' => $transactionId,
-            ':order_id' => $matchedOrder['id'] ?? null,
-            ':order_code' => $matchedOrder['ma_don_hang'] ?? null,
-            ':amount' => $amount,
-            ':transfer_content' => $content,
-            ':account_number' => $accountNumber,
-            ':bank_code' => $bankCode,
-            ':transaction_type' => $transactionType,
-            ':transaction_date' => $transactionDate,
-            ':raw_payload' => json_encode(
-                $data,
-                JSON_UNESCAPED_UNICODE |
-                JSON_UNESCAPED_SLASHES
-            ),
-            ':status' => $newStatus
-        ]);
-    }
+        ':account_number' => $accountNumber,
 
-    // ==========================================
-    // 10. HOÀN TẤT DATABASE
-    // ==========================================
+        ':bank_code' => $bankCode,
+
+        ':transaction_type' => $transactionType,
+
+        ':transaction_date' => $transactionDate,
+
+        ':raw_payload' => $rawPayload,
+
+        ':status' => $newStatus,
+
+        ':transaction_id' => $transactionId
+    ]);
+
+
+    // --------------------------------------------------------
+    // 10.10. HOÀN TẤT DATABASE
+    // --------------------------------------------------------
+
+    // Cập nhật đơn hàng, giao dịch và thông báo
+    // trong cùng một transaction.
+    //
+    // Nếu bất kỳ thao tác nào lỗi, tất cả được rollback.
 
     $pdo->commit();
+
+
+    // --------------------------------------------------------
+    // 10.11. GHI LOG KẾT QUẢ
+    // --------------------------------------------------------
 
     lm_sepay_bank_log('database_committed', [
         'transaction_id' => $transactionId,
         'status' => $newStatus,
-        'order_code' => $matchedOrder['ma_don_hang'] ?? null,
+        'order_code' => $matchedOrder['ma_don_hang'] ?? null
     ]);
 
-    // ==========================================
-    // 11. TRẢ KẾT QUẢ CHO SEPAY
-    // ==========================================
+
+    // --------------------------------------------------------
+    // 10.12. TRẢ KẾT QUẢ CHO SEPAY
+    // --------------------------------------------------------
 
     http_response_code(200);
 
@@ -496,27 +772,35 @@ try {
         'environment' => $sepayEnvironment,
         'transaction_id' => $transactionId,
         'transaction_status' => $newStatus,
-        'order_matched' => $matchedOrder !== null,
+        'order_matched' => $newStatus === 'matched',
         'order_code' => $matchedOrder['ma_don_hang'] ?? null,
         'order_id' => $matchedOrder['id'] ?? null,
-        'order_updated' => false,
-        'message' => $matchedOrder !== null
-            ? 'Sandbox transaction matched successfully'
-            : 'Transaction received but not matched'
+        'order_updated' => $newStatus === 'matched',
+        'message' => $newStatus === 'matched'
+            ? 'Payment confirmed successfully'
+            : (
+                $newStatus === 'invalid'
+                    ? 'Transaction is invalid or does not satisfy order conditions'
+                    : 'Transaction received but no order was matched'
+            )
     ], JSON_UNESCAPED_UNICODE);
+
 
 } catch (Throwable $e) {
 
-    // Nếu xảy ra lỗi, hoàn tác database.
+    // --------------------------------------------------------
+    // 11. XỬ LÝ LỖI
+    // --------------------------------------------------------
+
     if ($pdo->inTransaction()) {
         $pdo->rollBack();
     }
 
     error_log(
-        'SePay webhook error: ' . $e->getMessage()
+        '[La Muse SePay Webhook] ' . $e->getMessage()
     );
 
-    lm_sepay_bank_log('database_or_processing_error', [
+    lm_sepay_bank_log('processing_error', [
         'message' => $e->getMessage()
     ]);
 

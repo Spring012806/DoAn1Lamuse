@@ -1,0 +1,27 @@
+# ============================================================
+
+# LA MUSE - SECURITY RULES
+
+# ============================================================
+
+# Không cho phép truy cập trực tiếp file log
+
+<FilesMatch "(?i)\.(log|txt)$">
+Require all denied
+</FilesMatch>
+
+# Chặn các file cấu hình và dữ liệu nhạy cảm
+
+<FilesMatch "(?i)^(config|sepay-config|notification-helper)\.php$">
+Require all denied
+</FilesMatch>
+
+# Chặn file môi trường, bản sao lưu và file cấu hình ẩn
+
+<FilesMatch "(?i)(^\.env|\.ini$|\.sql$|\.bak$|\.old$|\.orig$|\.swp$)">
+Require all denied
+</FilesMatch>
+
+# Không cho truy cập các thư mục nội bộ thông qua directory listing
+
+Options -Indexes
