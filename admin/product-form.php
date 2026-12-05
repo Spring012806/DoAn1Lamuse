@@ -25,6 +25,10 @@ if ($editing) {
 $categories = $pdo->query('SELECT id,ten_danh_muc FROM danhmuc WHERE trang_thai=1 ORDER BY ten_danh_muc')->fetchAll();
 $variantColors = $pdo->query('SELECT id,ten_mau FROM mausac WHERE trang_thai=1 ORDER BY ten_mau')->fetchAll();
 $variantSizes = $pdo->query('SELECT id,ten_size FROM kichthuoc WHERE trang_thai=1 ORDER BY thu_tu')->fetchAll();
+$discountPercent = '';
+if ($editing && (float)($product['gia_niem_yet'] ?? 0) > 0 && $product['gia_khuyen_mai'] !== null && (float)$product['gia_khuyen_mai'] > 0) {
+    $discountPercent = (string)round((1 - ((float)$product['gia_khuyen_mai'] / (float)$product['gia_niem_yet'])) * 100, 2);
+}
 $gallery = [];
 if ($editing) {
     $stmt = $pdo->prepare('SELECT id,duong_dan,mo_ta_anh,thu_tu,anh_chinh FROM hinhanh_sanpham WHERE san_pham_id=? ORDER BY anh_chinh DESC,thu_tu,id');
@@ -75,12 +79,14 @@ function generate_product_code(PDO $pdo): string {
 if ($_SERVER['REQUEST_METHOD'] === 'POST') {
     verify_csrf();
     $wasNewProduct = !$editing;
-    $oldSalePrice = $editing && $product['gia_khuyen_mai'] !== null
-        ? (float) $product['gia_khuyen_mai']
-        : null;
-    foreach (['danh_muc_id','ten_san_pham','slug','mo_ta','chat_lieu','gia_niem_yet','gia_khuyen_mai','trang_thai'] as $key) {
+    $oldPriceSnapshot = $editing ? [
+        'gia_niem_yet' => (float)$product['gia_niem_yet'],
+        'gia_khuyen_mai' => $product['gia_khuyen_mai'] === null ? null : (float)$product['gia_khuyen_mai'],
+    ] : null;
+    foreach (['danh_muc_id','ten_san_pham','slug','mo_ta','chat_lieu','gia_niem_yet','trang_thai'] as $key) {
         $product[$key] = $_POST[$key] ?? $product[$key];
     }
+    $discountPercent = trim((string)($_POST['phan_tram_giam'] ?? ''));
     $product['ma_san_pham'] = trim((string)$product['ma_san_pham']);
     $product['ten_san_pham'] = trim((string)$product['ten_san_pham']);
     $product['slug'] = trim((string)$product['slug']) ?: slugify($product['ten_san_pham']);
@@ -114,22 +120,15 @@ if (!$categoryCheck->fetchColumn()) {
 }
         if (!is_numeric($product['gia_niem_yet']) || (float)$product['gia_niem_yet'] < 0) throw new RuntimeException('Giá niêm yết không hợp lệ.');
 
-if (
-    $product['gia_khuyen_mai'] !== ''
-    && (
-        !is_numeric($product['gia_khuyen_mai'])
-        || (float)$product['gia_khuyen_mai'] <= 0
-    )
-) {
-    throw new RuntimeException('Giá khuyến mãi phải là số lớn hơn 0.');
-}
-
-if (
-    $product['gia_khuyen_mai'] !== ''
-    && (float)$product['gia_khuyen_mai'] >= (float)$product['gia_niem_yet']
-) {
-    throw new RuntimeException('Giá khuyến mãi phải thấp hơn giá niêm yết.');
-}
+$discountPercent = trim((string)$discountPercent);
+        if ($discountPercent !== '' && (!is_numeric($discountPercent) || (float)$discountPercent <= 0 || (float)$discountPercent >= 100)) {
+            throw new RuntimeException('Phần trăm giảm phải lớn hơn 0 và nhỏ hơn 100.');
+        }
+        $discountPercentValue = $discountPercent === '' ? null : (float)$discountPercent;
+        $salePrice = $discountPercentValue === null
+            ? null
+            : round((float)$product['gia_niem_yet'] * (100 - $discountPercentValue) / 100);
+        $product['gia_khuyen_mai'] = $salePrice;
 
         if (!in_array($product['trang_thai'], ['dang_ban','an','ngung_kinh_doanh'], true)) throw new RuntimeException('Trạng thái không hợp lệ.');
 
@@ -149,6 +148,25 @@ if (
             $pdo->prepare('INSERT INTO sanpham (danh_muc_id,ma_san_pham,ten_san_pham,slug,mo_ta,chat_lieu,gia_niem_yet,gia_khuyen_mai,anh_dai_dien,noi_bat,trang_thai) VALUES (?,?,?,?,?,?,?,?,?,?,?)')->execute($values);
             $id = (int)$pdo->lastInsertId();
             $editing = true;
+        }
+        // Lưu vết thay đổi giá sản phẩm: giá niêm yết, giá khuyến mãi và phần trăm giảm.
+        if (!$wasNewProduct && $oldPriceSnapshot !== null) {
+            $newPriceSnapshot = [
+                'gia_niem_yet' => (float)$product['gia_niem_yet'],
+                'gia_khuyen_mai' => $product['gia_khuyen_mai'] === null ? null : (float)$product['gia_khuyen_mai'],
+                'phan_tram_giam' => $discountPercentValue,
+            ];
+            $oldPercent = $oldPriceSnapshot['gia_khuyen_mai'] !== null && $oldPriceSnapshot['gia_niem_yet'] > 0
+                ? round((1 - $oldPriceSnapshot['gia_khuyen_mai'] / $oldPriceSnapshot['gia_niem_yet']) * 100, 2) : null;
+            $oldPriceSnapshot['phan_tram_giam'] = $oldPercent;
+            if ($oldPriceSnapshot !== $newPriceSnapshot) {
+                $history = $pdo->prepare('INSERT INTO lich_su_gia_sanpham (san_pham_id, hanh_dong, du_lieu_cu, du_lieu_moi, nguoi_thuc_hien, thoi_gian) VALUES (?, ?, ?, ?, ?, NOW())');
+                $action = ($oldPriceSnapshot['gia_khuyen_mai'] !== $newPriceSnapshot['gia_khuyen_mai']) ? 'discount_change' : 'price_change';
+                $history->execute([$id, $action,
+                    json_encode($oldPriceSnapshot, JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES),
+                    json_encode($newPriceSnapshot, JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES),
+                    (int)($_SESSION['user_id'] ?? 0) ?: null]);
+            }
         }
         if ($newCover && $oldCover) delete_local_image($oldCover);
 
@@ -171,12 +189,9 @@ if (
             $insert = $pdo->prepare('INSERT INTO hinhanh_sanpham (san_pham_id,duong_dan,mo_ta_anh,thu_tu,anh_chinh) VALUES (?,?,?,?,0)');
             foreach ($galleryPaths as $path) $insert->execute([$id, $path, $product['ten_san_pham'], $nextOrder++]);
         }
-        // Tạo nhanh các tổ hợp màu + size ngay trong quy trình thêm/sửa sản phẩm.
-        $selectedColors = array_values(array_unique(array_filter(array_map('intval', (array)($_POST['variant_colors'] ?? [])), fn($v) => $v > 0)));
-        $selectedSizes = array_values(array_unique(array_filter(array_map('intval', (array)($_POST['variant_sizes'] ?? [])), fn($v) => $v > 0)));
-        $initialStock = filter_var($_POST['variant_stock'] ?? 0, FILTER_VALIDATE_INT);
-        if ($initialStock === false || $initialStock < 0) throw new RuntimeException('Tồn kho ban đầu phải là số nguyên không âm.');
-        if ($selectedColors && $selectedSizes) {
+        // Tạo từng biến thể độc lập: mỗi dòng có màu, size và tồn kho riêng.
+        $variantRows = (array)($_POST['variants'] ?? []);
+        if ($variantRows) {
             $validColors = $pdo->query('SELECT id,ten_mau FROM mausac WHERE trang_thai=1')->fetchAll(PDO::FETCH_KEY_PAIR);
             $validSizes = $pdo->query('SELECT id,ten_size FROM kichthuoc WHERE trang_thai=1')->fetchAll(PDO::FETCH_KEY_PAIR);
             $productCode = (string)$product['ma_san_pham'];
@@ -191,20 +206,32 @@ if (
                 $value = preg_replace('/[^A-Z0-9]/', '', $value);
                 return $value !== '' ? $value : 'XX';
             };
-            foreach ($selectedColors as $colorId) {
-                if (!isset($validColors[$colorId])) continue;
-                foreach ($selectedSizes as $sizeId) {
-                    if (!isset($validSizes[$sizeId])) continue;
-                    $exists->execute([$id, $colorId, $sizeId]);
-                    if ($exists->fetchColumn()) continue;
-                    $baseSku = $productCode . '-' . substr($normalize((string)$validColors[$colorId]), 0, 2) . '-' . $normalize((string)$validSizes[$sizeId]);
-                    $sku = $baseSku; $suffix = 2;
-                    do { $skuCheck->execute([$sku]); if (!$skuCheck->fetchColumn()) break; $sku = $baseSku . '-' . $suffix++; } while (true);
-                    $createVariant->execute([$id, $colorId, $sizeId, $sku, $initialStock]);
-                    $variantId = (int)$pdo->lastInsertId();
-                    $newVariantData = ['san_pham_id'=>$id, 'mau_sac_id'=>$colorId, 'kich_thuoc_id'=>$sizeId, 'sku'=>$sku, 'gia_ban'=>null, 'so_luong_ton'=>$initialStock, 'trang_thai'=>1];
-                    $historyInsert->execute([$variantId, $sku, json_encode($newVariantData, JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES), (int)($_SESSION['user_id'] ?? 0) ?: null]);
+            $seen = [];
+            foreach ($variantRows as $index => $row) {
+                if (!is_array($row)) continue;
+                $colorId = (int)($row['color'] ?? 0);
+                $sizeId = (int)($row['size'] ?? 0);
+                $stock = filter_var($row['stock'] ?? null, FILTER_VALIDATE_INT);
+                // Dòng để trống được bỏ qua; không bắt admin nhập biến thể khi chỉ sửa thông tin cơ bản.
+                if ($colorId === 0 && $sizeId === 0) continue;
+                if (!isset($validColors[$colorId]) || !isset($validSizes[$sizeId])) {
+                    throw new RuntimeException('Dòng biến thể số ' . ((int)$index + 1) . ': vui lòng chọn màu sắc và kích thước hợp lệ.');
                 }
+                if ($stock === false || $stock < 0) {
+                    throw new RuntimeException('Dòng biến thể số ' . ((int)$index + 1) . ': tồn kho phải là số nguyên không âm.');
+                }
+                $combo = $colorId . ':' . $sizeId;
+                if (isset($seen[$combo])) throw new RuntimeException('Bạn đang chọn trùng một tổ hợp màu và size.');
+                $seen[$combo] = true;
+                $exists->execute([$id, $colorId, $sizeId]);
+                if ($exists->fetchColumn()) continue; // Không tạo trùng biến thể đã có.
+                $baseSku = $productCode . '-' . substr($normalize((string)$validColors[$colorId]), 0, 2) . '-' . $normalize((string)$validSizes[$sizeId]);
+                $sku = $baseSku; $suffix = 2;
+                do { $skuCheck->execute([$sku]); if (!$skuCheck->fetchColumn()) break; $sku = $baseSku . '-' . $suffix++; } while (true);
+                $createVariant->execute([$id, $colorId, $sizeId, $sku, $stock]);
+                $variantId = (int)$pdo->lastInsertId();
+                $newVariantData = ['san_pham_id'=>$id, 'mau_sac_id'=>$colorId, 'kich_thuoc_id'=>$sizeId, 'sku'=>$sku, 'gia_ban'=>null, 'so_luong_ton'=>$stock, 'trang_thai'=>1];
+                $historyInsert->execute([$variantId, $sku, json_encode($newVariantData, JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES), (int)($_SESSION['user_id'] ?? 0) ?: null]);
             }
         }
         // Tự động thông báo sản phẩm mới đến khách hàng khi sản phẩm được tạo và đang bán.
@@ -226,9 +253,8 @@ if (
         }
 
         // Nếu sản phẩm đang có được áp dụng hoặc thay đổi giá khuyến mãi, gửi tin giảm giá.
-        $newSalePrice = $product['gia_khuyen_mai'] === ''
-            ? null
-            : (float) $product['gia_khuyen_mai'];
+        $newSalePrice = $product['gia_khuyen_mai'] === null ? null : (float)$product['gia_khuyen_mai'];
+        $oldSalePrice = $oldPriceSnapshot['gia_khuyen_mai'] ?? null;
         if (
             !$wasNewProduct
             && $product['trang_thai'] === 'dang_ban'
@@ -246,7 +272,7 @@ if (
             );
         }
 
-        flash('success', 'Đã lưu sản phẩm và cập nhật hình ảnh. Bạn có thể quản lý biến thể và tồn kho từ danh sách sản phẩm.');
+        flash('success', 'Đã lưu sản phẩm, hình ảnh và các biến thể được khai báo.');
         redirect('product-form.php?id=' . $id);
     } catch (Throwable $e) {
         $error = $e instanceof PDOException ? 'Dữ liệu bị trùng hoặc không phù hợp với cấu trúc CSDL (hãy kiểm tra mã sản phẩm và slug).' : $e->getMessage();
@@ -271,8 +297,30 @@ require __DIR__ . '/admin-header.php';
       <div class="field"><label>TÊN SẢN PHẨM *</label><input name="ten_san_pham" required value="<?= e($product['ten_san_pham']) ?>"></div>
       <div class="field"><label>DANH MỤC *</label><select name="danh_muc_id" required><option value="">Chọn danh mục</option><?php foreach ($categories as $c): ?><option value="<?= (int)$c['id'] ?>" <?= ((string)$product['danh_muc_id'] === (string)$c['id']) ? 'selected' : '' ?>><?= e($c['ten_danh_muc']) ?></option><?php endforeach; ?></select></div>
       <div class="field"><label>SLUG (đường dẫn)</label><input name="slug" value="<?= e($product['slug']) ?>" placeholder="Tự tạo từ tên nếu để trống"></div>
-      <div class="field"><label>GIÁ NIÊM YẾT (VNĐ) *</label><input type="number" min="0" step="1000" name="gia_niem_yet" required value="<?= e($product['gia_niem_yet']) ?>"></div>
-      <div class="field"><label>GIÁ KHUYẾN MÃI (VNĐ)</label><input type="number" min="0" step="1000" name="gia_khuyen_mai" value="<?= e($product['gia_khuyen_mai']) ?>" placeholder="Để trống nếu không giảm"></div>
+      <div class="field"><label>GIÁ NIÊM YẾT (VNĐ) *</label><input type="number" id="gia-niem-yet" min="0" step="1000" name="gia_niem_yet" required value="<?= e($product['gia_niem_yet']) ?>"></div>
+      <div class="field"><label>GIẢM GIÁ (%)</label><input type="number" id="phan-tram-giam" min="0.01" max="99.99" step="0.01" name="phan_tram_giam" value="<?= e($discountPercent) ?>" placeholder="Ví dụ: 20"><small>Nhập phần trăm giảm; giá khuyến mãi được tự tính từ giá niêm yết. Để trống nếu không giảm.</small></div>
+      <div class="field"><label>GIÁ KHUYẾN MÃI SAU GIẢM</label><input type="text" id="gia-sau-giam" readonly value="<?= $product['gia_khuyen_mai'] !== null && $product['gia_khuyen_mai'] !== '' ? number_format((float)$product['gia_khuyen_mai'],0,',','.') . ' ₫' : 'Chưa áp dụng giảm giá' ?>"><small>Giá này được hệ thống tính và lưu tự động.</small></div>
+      <script>
+      (function () {
+        const base = document.getElementById('gia-niem-yet');
+        const percent = document.getElementById('phan-tram-giam');
+        const output = document.getElementById('gia-sau-giam');
+        if (!base || !percent || !output) return;
+        const formatVnd = value => new Intl.NumberFormat('vi-VN').format(value) + ' ₫';
+        function updateSalePrice() {
+          const price = Number(base.value);
+          const discount = Number(percent.value);
+          if (!base.value || !percent.value || !Number.isFinite(price) || !Number.isFinite(discount) || discount <= 0 || discount >= 100) {
+            output.value = 'Chưa áp dụng giảm giá';
+            return;
+          }
+          output.value = formatVnd(Math.round(price * (100 - discount) / 100));
+        }
+        base.addEventListener('input', updateSalePrice);
+        percent.addEventListener('input', updateSalePrice);
+        updateSalePrice();
+      })();
+      </script>
       <div class="field"><label>CHẤT LIỆU</label><input name="chat_lieu" value="<?= e($product['chat_lieu']) ?>"></div>
       <div class="field"><label>TRẠNG THÁI</label><select name="trang_thai"><?php foreach (['dang_ban'=>'Đang bán','an'=>'Ẩn','ngung_kinh_doanh'=>'Ngừng kinh doanh'] as $v=>$label): ?><option value="<?= e($v) ?>" <?= $product['trang_thai'] === $v ? 'selected' : '' ?>><?= e($label) ?></option><?php endforeach; ?></select></div>
       <div class="field full"><label>MÔ TẢ</label><textarea name="mo_ta"><?= e($product['mo_ta']) ?></textarea></div>
@@ -287,11 +335,51 @@ require __DIR__ . '/admin-header.php';
     </section>
     <section class="product-form-section">
       <div class="product-form-section-head"><h3>03. Biến thể & tồn kho ban đầu</h3><p>Chọn nhiều màu và kích thước. Hệ thống tự tạo từng tổ hợp chưa tồn tại; các biến thể đã có sẽ được giữ nguyên.</p></div>
-      <div class="variant-quick-grid">
-        <div class="field"><label>MÀU SẮC</label><div class="choice-list"><?php foreach ($variantColors as $c): ?><label><input type="checkbox" name="variant_colors[]" value="<?= (int)$c['id'] ?>"> <?= e($c['ten_mau']) ?></label><?php endforeach; ?></div></div>
-        <div class="field"><label>KÍCH THƯỚC</label><div class="choice-list"><?php foreach ($variantSizes as $z): ?><label><input type="checkbox" name="variant_sizes[]" value="<?= (int)$z['id'] ?>"> <?= e($z['ten_size']) ?></label><?php endforeach; ?></div></div>
+      <div class="muted" style="margin-bottom:12px">Mỗi dòng là một biến thể riêng. Em có thể thêm bao nhiêu dòng tùy ý và nhập tồn kho khác nhau cho từng màu – size.</div>
+      <div class="variant-entry-table" style="display:grid;gap:10px">
+        <div style="display:grid;grid-template-columns:1fr 1fr 1fr auto;gap:10px;font-weight:600;font-size:12px"><span>MÀU SẮC</span><span>KÍCH THƯỚC</span><span>SỐ LƯỢNG TỒN</span><span></span></div>
+        <div id="variant-entry-rows">
+          <div class="variant-entry-row" style="display:grid;grid-template-columns:1fr 1fr 1fr auto;gap:10px;align-items:center">
+            <select name="variants[0][color]"><option value="">Chọn màu</option><?php foreach ($variantColors as $c): ?><option value="<?= (int)$c['id'] ?>"><?= e($c['ten_mau']) ?></option><?php endforeach; ?></select>
+            <select name="variants[0][size]"><option value="">Chọn size</option><?php foreach ($variantSizes as $z): ?><option value="<?= (int)$z['id'] ?>"><?= e($z['ten_size']) ?></option><?php endforeach; ?></select>
+            <input type="number" name="variants[0][stock]" min="0" step="1" value="0" aria-label="Số lượng tồn">
+            <button type="button" class="btn light remove-variant-row" aria-label="Xóa dòng" disabled>Xóa</button>
+          </div>
+        </div>
+        <div><button type="button" class="btn light" id="add-variant-row">+ Thêm tổ hợp màu – size</button></div>
       </div>
-      <div class="field"><label>TỒN KHO BAN ĐẦU CHO MỖI TỔ HỢP</label><input type="number" min="0" step="1" name="variant_stock" value="0"><small>Ví dụ chọn 2 màu và 3 size sẽ tạo tối đa 6 biến thể, mỗi biến thể có số lượng tồn kho này. Có thể điều chỉnh riêng sau khi lưu.</small></div>
+      <small>Ví dụ: Hồng – M – 3 chiếc; Trắng – L – 2 chiếc. Hệ thống chỉ tạo đúng những tổ hợp em khai báo, không tự nhân chéo tất cả màu với tất cả size.</small>
+      <script>
+      (function () {
+        const container = document.getElementById('variant-entry-rows');
+        const addButton = document.getElementById('add-variant-row');
+        if (!container || !addButton) return;
+        const colorOptions = <?= json_encode(array_map(fn($c) => ['id'=>(int)$c['id'], 'name'=>$c['ten_mau']], $variantColors), JSON_UNESCAPED_UNICODE | JSON_HEX_TAG | JSON_HEX_APOS | JSON_HEX_AMP | JSON_HEX_QUOT) ?>;
+        const sizeOptions = <?= json_encode(array_map(fn($z) => ['id'=>(int)$z['id'], 'name'=>$z['ten_size']], $variantSizes), JSON_UNESCAPED_UNICODE | JSON_HEX_TAG | JSON_HEX_APOS | JSON_HEX_AMP | JSON_HEX_QUOT) ?>;
+        let nextIndex = 1;
+        function makeSelect(name, placeholder, options) {
+          const select = document.createElement('select'); select.name = name;
+          const first = document.createElement('option'); first.value = ''; first.textContent = placeholder; select.appendChild(first);
+          options.forEach(item => { const option = document.createElement('option'); option.value = item.id; option.textContent = item.name; select.appendChild(option); });
+          return select;
+        }
+        function refreshRemoveButtons() {
+          const buttons = container.querySelectorAll('.remove-variant-row');
+          buttons.forEach(button => button.disabled = buttons.length === 1);
+        }
+        addButton.addEventListener('click', function () {
+          const row = document.createElement('div'); row.className = 'variant-entry-row';
+          row.style.cssText = 'display:grid;grid-template-columns:1fr 1fr 1fr auto;gap:10px;align-items:center';
+          row.appendChild(makeSelect(`variants[${nextIndex}][color]`, 'Chọn màu', colorOptions));
+          row.appendChild(makeSelect(`variants[${nextIndex}][size]`, 'Chọn size', sizeOptions));
+          const stock = document.createElement('input'); stock.type = 'number'; stock.name = `variants[${nextIndex}][stock]`; stock.min = '0'; stock.step = '1'; stock.value = '0'; stock.setAttribute('aria-label', 'Số lượng tồn'); row.appendChild(stock);
+          const remove = document.createElement('button'); remove.type = 'button'; remove.className = 'btn light remove-variant-row'; remove.textContent = 'Xóa'; remove.addEventListener('click', () => { row.remove(); refreshRemoveButtons(); }); row.appendChild(remove);
+          container.appendChild(row); nextIndex++; refreshRemoveButtons();
+        });
+        const firstRemove = container.querySelector('.remove-variant-row');
+        firstRemove.addEventListener('click', function () { if (container.children.length > 1) { firstRemove.closest('.variant-entry-row').remove(); refreshRemoveButtons(); } });
+      })();
+      </script>
     </section>
     <div class="form-actions"><button class="btn">Lưu sản phẩm</button><a class="btn light" href="products.php">Quay lại danh sách</a></div>
 
@@ -304,6 +392,6 @@ require __DIR__ . '/admin-header.php';
       <div class="form-actions"><button class="btn" type="submit">Lưu thông tin & hình ảnh</button></div>
     </div>
   </form>
-  <?php if ($editing): ?><div class="product-next"><span>Biến thể là từng tổ hợp màu + size của sản phẩm; tại đây bạn nhập SKU và tồn kho cho từng tổ hợp.</span><a class="btn light" href="variants.php?product_id=<?= (int)$id ?>">Quản lý tồn kho & biến thể ↗</a></div><?php endif; ?>
+  <?php if ($editing): ?><div class="product-next"><a class="btn light" href="price-history.php?id=<?= (int)$id ?>">Lịch sử giá & khuyến mãi ↗</a><span>Biến thể là từng tổ hợp màu + size của sản phẩm; tại đây bạn nhập SKU và tồn kho cho từng tổ hợp.</span><a class="btn light" href="variants.php?product_id=<?= (int)$id ?>">Quản lý tồn kho & biến thể ↗</a></div><?php endif; ?>
 </section>
 <?php require __DIR__ . '/admin-footer.php'; ?>
