@@ -6,6 +6,7 @@ declare(strict_types=1);
 
 require_once __DIR__ . '/auth.php';
 require_once __DIR__ . '/config.php';
+require_once __DIR__ . '/notification-helper.php';
 
 if (session_status() !== PHP_SESSION_ACTIVE) {
     session_start();
@@ -100,6 +101,86 @@ try {
                 exit;
             }
             $editMode = true;
+        } elseif ($action === 'cancel_order') {
+            $orderId = max(0, (int)($_POST['order_id'] ?? 0));
+
+            if ($orderId < 1) {
+                $error = 'Đơn hàng không hợp lệ.';
+            } else {
+                try {
+                    $pdo->beginTransaction();
+                    $checkOrder = $pdo->prepare(
+                        'SELECT id, ma_don_hang, trang_thai_don_hang,
+                                trang_thai_thanh_toan, ton_kho_da_tru
+                         FROM don_hang
+                         WHERE id = :order_id AND user_id = :user_id
+                         LIMIT 1 FOR UPDATE'
+                    );
+                    $checkOrder->execute(['order_id' => $orderId, 'user_id' => $userId]);
+                    $cancelOrder = $checkOrder->fetch(PDO::FETCH_ASSOC);
+
+                    if (!$cancelOrder) {
+                        throw new RuntimeException('Không tìm thấy đơn hàng này.');
+                    }
+                    if ($cancelOrder['trang_thai_don_hang'] !== 'pending') {
+                        throw new RuntimeException('Chỉ đơn hàng đang chờ xác nhận mới có thể hủy.');
+                    }
+
+                    if ((int)($cancelOrder['ton_kho_da_tru'] ?? 0) === 1) {
+                        $itemsStmt = $pdo->prepare(
+                            'SELECT bien_the_id, so_luong FROM chi_tiet_don_hang
+                             WHERE don_hang_id = :order_id FOR UPDATE'
+                        );
+                        $itemsStmt->execute(['order_id' => $orderId]);
+                        $restoreStock = $pdo->prepare(
+                            'UPDATE bien_the_sanpham
+                             SET so_luong_ton = so_luong_ton + :quantity
+                             WHERE id = :variant_id'
+                        );
+                        foreach ($itemsStmt->fetchAll(PDO::FETCH_ASSOC) as $item) {
+                            $variantId = (int)($item['bien_the_id'] ?? 0);
+                            $quantity = (int)($item['so_luong'] ?? 0);
+                            if ($variantId > 0 && $quantity > 0) {
+                                $restoreStock->execute(['quantity' => $quantity, 'variant_id' => $variantId]);
+                            }
+                        }
+                    }
+
+                    $paymentStatus = $cancelOrder['trang_thai_thanh_toan'] === 'paid'
+                        ? 'refunded' : $cancelOrder['trang_thai_thanh_toan'];
+
+                    $updateOrder = $pdo->prepare(
+                        "UPDATE don_hang
+                         SET trang_thai_don_hang = 'cancelled',
+                             trang_thai_thanh_toan = :payment_status,
+                             ton_kho_da_tru = 0
+                         WHERE id = :order_id AND user_id = :user_id"
+                    );
+                    $updateOrder->execute([
+                        'payment_status' => $paymentStatus,
+                        'order_id' => $orderId,
+                        'user_id' => $userId,
+                    ]);
+
+                    lm_create_notification(
+                        $pdo, $userId, 'customer',
+                        'Đơn hàng đã được hủy · ' . $cancelOrder['ma_don_hang'],
+                        'Nàng đã hủy đơn hàng thành công.',
+                        'order_update',
+                        'account.php#order-history'
+                    );
+
+                    $pdo->commit();
+                    header('Location: account.php?cancelled=1#order-history');
+                    exit;
+                } catch (Throwable $e) {
+                    if ($pdo->inTransaction()) $pdo->rollBack();
+                    $error = $e instanceof RuntimeException
+                        ? $e->getMessage()
+                        : 'Không thể hủy đơn hàng lúc này. Vui lòng thử lại.';
+                    error_log('[La Muse customer cancel order] ' . $e->getMessage());
+                }
+            }
         }
     }
 
@@ -134,6 +215,9 @@ $_SESSION['user_role'] = (string) $user['role'];
 
     if (isset($_GET['saved']) && $_GET['saved'] === '1') {
         $success = 'Thông tin của nàng đã được cập nhật thành công.';
+    }
+    elseif (isset($_GET['cancelled']) && $_GET['cancelled'] === '1') {
+        $success = 'Đơn hàng đã được hủy thành công.';
     }
 
     // Lịch sử đơn hàng sử dụng đúng cấu trúc bảng trong database lamuse.
@@ -240,7 +324,7 @@ $displayAddress = implode(', ', $addressParts);
 .actions{display:flex;align-items:center;flex-wrap:wrap;gap:11px;margin-top:23px}.btn{min-height:42px;padding:11px 18px;display:inline-flex;align-items:center;justify-content:center;gap:8px;border:1px solid var(--olive);border-radius:3px;font:16px var(--serif);cursor:pointer;transition:background .2s,color .2s,transform .2s}.btn:hover{transform:translateY(-1px)}.btn-primary{background:var(--olive);color:#fffdf5}.btn-primary:hover{background:#39432d}.btn-secondary{background:transparent;color:var(--olive)}.btn-secondary:hover{background:#e8e8d9}.btn-small{min-height:35px;padding:7px 13px;font-size:14px}
 .alert{padding:12px 15px;margin:0 0 18px;border:1px solid;border-radius:4px;line-height:1.5}.alert-success{background:#edf0e3;border-color:#d8dfc8;color:#4e603c}.alert-error{background:#f8e9e3;border-color:#e9c9bd;color:#8b4636}
 .edit-form{display:grid;grid-template-columns:1fr 1fr;gap:17px}.field{display:grid;gap:7px}.field.full{grid-column:1/-1}.field label{color:#696858;font:15px var(--serif)}.field input,.field select{width:100%;min-height:43px;padding:11px 12px;border:1px solid #dcd8c9;border-radius:3px;background:#fffdf7;color:var(--ink);outline:none}.field input:focus,.field select:focus{border-color:var(--sage-dark);box-shadow:0 0 0 3px rgba(98,107,75,.1)}.field input[readonly]{background:#f0ede3;color:#817c6e}.form-hint{margin:0;color:var(--muted);font-size:11px}
-.orders-card{padding-bottom:26px}.orders-intro{margin:-11px 0 20px;color:var(--muted);font:15px var(--serif)}.order-list{display:grid;gap:13px}.order-item{border:1px solid #e4dfd1;border-radius:4px;background:rgba(255,253,247,.6);overflow:hidden}.order-top{display:flex;justify-content:space-between;align-items:flex-start;gap:15px;padding:16px 17px;background:#f2efe5}.order-number{margin:0;color:var(--olive);font:600 17px var(--serif);overflow-wrap:anywhere}.order-date{margin:5px 0 0;color:var(--muted);font-size:11px}.order-total{font:600 18px var(--serif);white-space:nowrap}.order-details{padding:13px 17px 15px}.order-products{display:grid;gap:7px;margin-bottom:12px}.order-product{display:flex;justify-content:space-between;gap:15px;color:#686657;font:14px/1.4 var(--serif)}.order-product-name{min-width:0}.order-product-price{white-space:nowrap}.order-meta{display:flex;align-items:center;flex-wrap:wrap;gap:8px;margin-top:10px}.status-cancelled{background:#f2e4df;color:#965545}.status-delivered{background:#e2ebdc;color:#48633e}.status-shipping{background:#e3e8ef;color:#4f6482}.status-pending{background:#f3ead4;color:#806735}.payment-note{color:#858071;font-size:11px}.empty-state{text-align:center;padding:28px 16px;border:1px dashed #d9d5c6;border-radius:4px;color:#777565}.empty-icon{font:36px var(--serif);color:#858b6c}.empty-state h3{margin:7px 0;font:600 22px var(--serif);color:#4c4d3d}.empty-state p{margin:0 0 15px;font:15px/1.5 var(--serif)}
+.orders-card{padding-bottom:26px}.orders-intro{margin:-11px 0 20px;color:var(--muted);font:15px var(--serif)}.order-list{display:grid;gap:13px}.order-item{border:1px solid #e4dfd1;border-radius:4px;background:rgba(255,253,247,.6);overflow:hidden}.order-top{display:flex;justify-content:space-between;align-items:flex-start;gap:15px;padding:16px 17px;background:#f2efe5}.order-number{margin:0;color:var(--olive);font:600 17px var(--serif);overflow-wrap:anywhere}.order-date{margin:5px 0 0;color:var(--muted);font-size:11px}.order-total{font:600 18px var(--serif);white-space:nowrap}.order-details{padding:13px 17px 15px}.order-products{display:grid;gap:7px;margin-bottom:12px}.order-product{display:flex;justify-content:space-between;gap:15px;color:#686657;font:14px/1.4 var(--serif)}.order-product-name{min-width:0}.order-product-price{white-space:nowrap}.order-meta{display:flex;align-items:center;flex-wrap:wrap;gap:8px;margin-top:10px}.order-cancel-form{margin-top:14px;display:flex;justify-content:flex-end}.btn-cancel{min-height:35px;padding:7px 13px;border-color:#a96d5d;background:transparent;color:#965545;font-size:14px}.btn-cancel:hover{background:#f2e4df}.status-cancelled{background:#f2e4df;color:#965545}.status-delivered{background:#e2ebdc;color:#48633e}.status-shipping{background:#e3e8ef;color:#4f6482}.status-pending{background:#f3ead4;color:#806735}.payment-note{color:#858071;font-size:11px}.empty-state{text-align:center;padding:28px 16px;border:1px dashed #d9d5c6;border-radius:4px;color:#777565}.empty-icon{font:36px var(--serif);color:#858b6c}.empty-state h3{margin:7px 0;font:600 22px var(--serif);color:#4c4d3d}.empty-state p{margin:0 0 15px;font:15px/1.5 var(--serif)}
 .bottom-signature{width:min(1200px,calc(100% - 48px));margin:34px auto 26px;display:flex;align-items:center;justify-content:space-between;gap:20px;color:#85876c;font:25px var(--script)}.signature-right{font:italic 14px var(--serif);text-align:right}
 @media(min-width:1500px){.layout,.bottom-signature{width:min(1280px,calc(100% - 100px))}.layout{grid-template-columns:245px minmax(0,1fr);gap:32px}.hero{min-height:260px}}
 @media(max-width:900px){.layout{grid-template-columns:185px minmax(0,1fr);gap:18px}.profile-quote{display:none}.info-grid{grid-template-columns:1fr;gap:18px}.info-column+.info-column{padding:18px 0 0;border-left:0;border-top:1px solid var(--line)}}
@@ -329,6 +413,14 @@ $displayAddress = implode(', ', $addressParts);
         <div class="order-details">
           <?php if (!empty($orderItems[$orderId])): ?><div class="order-products"><?php foreach ($orderItems[$orderId] as $item): ?><div class="order-product"><span class="order-product-name"><?= account_h($item['ten_san_pham']) ?><?php if (!empty($item['ten_mau']) || !empty($item['ten_size'])): ?><span class="payment-note"> · <?= account_h(trim(($item['ten_mau'] ?? '') . ' ' . ($item['ten_size'] ?? ''))) ?></span><?php endif; ?> × <?= (int)$item['so_luong'] ?></span><span class="order-product-price"><?= account_money($item['thanh_tien']) ?></span></div><?php endforeach; ?></div><?php else: ?><p class="payment-note">Chi tiết sản phẩm chưa có.</p><?php endif; ?>
           <div class="order-meta"><span class="pill <?= account_h($statusClass) ?>"><?= account_h(account_status_label($orderStatus)) ?></span><span class="pill"><?= account_h(account_status_label((string)$order['trang_thai_thanh_toan'])) ?></span><span class="payment-note"><?= account_h($paymentMethod) ?></span></div>
+          <?php if ($orderStatus === 'pending'): ?>
+            <form method="post" class="order-cancel-form" onsubmit="return confirm('Nàng có chắc chắn muốn hủy đơn hàng này không?');">
+              <input type="hidden" name="csrf_token" value="<?= account_h($csrf) ?>">
+              <input type="hidden" name="action" value="cancel_order">
+              <input type="hidden" name="order_id" value="<?= $orderId ?>">
+              <button type="submit" class="btn btn-cancel btn-small">Hủy đơn hàng</button>
+            </form>
+          <?php endif; ?>
         </div>
       </article>
     <?php endforeach; ?>
