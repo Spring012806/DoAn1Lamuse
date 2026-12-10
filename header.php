@@ -148,7 +148,7 @@ if (is_array($lmCart)) {
   class="search-panel"
   id="search-form"
   role="search"
-  action="/lamuse/timkiem.php"
+  action="/DoAn1Lamuse/timkiem.php"
   method="GET"
 >
   <input
