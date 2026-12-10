@@ -34,6 +34,15 @@ require __DIR__.'/admin-header.php';
 <form class="searchbar" method="get"><input name="q" placeholder="Tìm tên hoặc mã sản phẩm…" value="<?=e($search)?>"><button class="btn light">Tìm kiếm</button><?php if($search!==''):?><a class="btn light" href="products.php">Xóa lọc</a><?php endif;?></form>
 <div class="table-wrap" style="margin-top:18px"><table><thead><tr><th>Ảnh</th><th>Mã / Tên sản phẩm</th><th>Danh mục</th><th>Giá</th><th>Trạng thái</th><th>Thao tác</th></tr></thead><tbody>
 <?php if(!$rows):?><tr><td colspan="6" class="empty">Chưa có sản phẩm phù hợp.</td></tr><?php endif;?>
-<?php foreach($rows as $p):?><tr><td><?php if($p['anh_dai_dien']):?><img class="thumb" src="../<?=e($p['anh_dai_dien'])?>" alt=""><?php else:?>—<?php endif;?></td><td><strong><?=e($p['ma_san_pham'])?></strong><br><?=e($p['ten_san_pham'])?></td><td><?=e($p['ten_danh_muc']??'—')?></td><td><?=number_format((float)($p['gia_khuyen_mai']??$p['gia_niem_yet']),0,',','.')?> ₫</td><td><span class="badge <?= $p['trang_thai']==='dang_ban'?'':'off' ?>"><?=e($p['trang_thai'])?></span></td><td><div class="actions"><a class="btn small light" href="product-form.php?id=<?=(int)$p['id']?>">Sửa</a><a class="btn small light" href="variants.php?product_id=<?=(int)$p['id']?>">Tồn kho & biến thể</a><form class="inline" method="post" onsubmit="return confirm('Xóa sản phẩm này? Nếu có dữ liệu liên quan, thao tác có thể bị từ chối bởi khóa ngoại.')"><input type="hidden" name="csrf_token" value="<?=e(csrf_token())?>"><input type="hidden" name="id" value="<?=(int)$p['id']?>"><input type="hidden" name="action" value="delete"><button class="btn small danger">Xóa</button></form></div></td></tr><?php endforeach;?>
+<?php foreach($rows as $p):?><tr><td><?php if($p['anh_dai_dien']):?><img class="thumb" src="../<?=e($p['anh_dai_dien'])?>" alt=""><?php else:?>—<?php endif;?></td><td><strong><?=e($p['ma_san_pham'])?></strong><br><?=e($p['ten_san_pham'])?></td><td><?=e($p['ten_danh_muc']??'—')?></td><td>
+    <?=number_format(
+    (float)($p['gia_khuyen_mai'] > 0
+        ? $p['gia_khuyen_mai']
+        : $p['gia_niem_yet']),
+    0,
+    ',',
+    '.'
+)?> ₫
+</td><td><span class="badge <?= $p['trang_thai']==='dang_ban'?'':'off' ?>"><?=e($p['trang_thai'])?></span></td><td><div class="actions"><a class="btn small light" href="product-form.php?id=<?=(int)$p['id']?>">Sửa</a><a class="btn small light" href="variants.php?product_id=<?=(int)$p['id']?>">Tồn kho & biến thể</a><form class="inline" method="post" onsubmit="return confirm('Xóa sản phẩm này? Nếu có dữ liệu liên quan, thao tác có thể bị từ chối bởi khóa ngoại.')"><input type="hidden" name="csrf_token" value="<?=e(csrf_token())?>"><input type="hidden" name="id" value="<?=(int)$p['id']?>"><input type="hidden" name="action" value="delete"><button class="btn small danger">Xóa</button></form></div></td></tr><?php endforeach;?>
 </tbody></table></div></section>
 <?php require __DIR__.'/admin-footer.php';?>
