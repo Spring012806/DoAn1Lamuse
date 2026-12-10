@@ -791,3 +791,7 @@
         height: 29px;
     }
 }
+
+
+/* An san pham khong thuoc trang hien tai hoac khong khop bo loc. */
+.lm-product-card[hidden] { display: none !important; }

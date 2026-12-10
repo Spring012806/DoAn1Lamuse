@@ -297,7 +297,7 @@ include __DIR__ . '/header.php';
         <p><?= $products ? 'Hãy thử thay đổi bộ lọc để khám phá thêm nhé.' : 'Thêm sản phẩm đang bán vào database để chúng xuất hiện tại đây.' ?></p>
         <button type="button" class="lm-button lm-button--green" id="lm-empty-reset">Xem tất cả sản phẩm</button>
       </div>
-      <nav class="lm-pagination" aria-label="Phân trang"><button type="button" disabled aria-label="Trang trước">‹</button><button type="button" class="active" aria-current="page">1</button><button type="button" disabled aria-label="Trang sau">›</button></nav>
+      <nav class="lm-pagination" aria-label="Phân trang" hidden></nav>
     </div>
   </section>
 </main>

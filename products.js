@@ -11,6 +11,8 @@
   const filterPanel = root.querySelector('#lm-filter');
   let selectedSize = '';
   let selectedColor = '';
+  let currentPage = 1;
+  const pageSize = 9;
   let toastTimer;
 
   function notify(message) {
@@ -32,56 +34,95 @@
     if (!ranges.length) return true;
     return ranges.some(r => r==='under' ? price<1000000 : r==='1to2' ? price>=1000000&&price<2000000 : r==='2to3' ? price>=2000000&&price<=3000000 : price>3000000);
   }
-  function applyFilters() {
+  function applyFilters(keepPage = false) {
+    if (!keepPage) currentPage = 1;
     const category = root.querySelector('input[name="category"]:checked')?.value || 'all';
     const prices = chosenPrices();
     const materials = chosenMaterials();
     const query = (root.querySelector('#lm-product-search')?.value || '').trim().toLocaleLowerCase('vi');
-    let visible = 0;
+    const sort = root.querySelector('#lm-sort').value;
+    const matchedCards = [];
+
     cards.forEach(card => {
       const price = Number(card.dataset.price);
-      const categoryOk = category==='all' || card.dataset.category===category;
-      const materialOk = !materials.length || materials.some(m => card.dataset.material.toLocaleLowerCase('vi').includes(m));
-      const colors = (card.dataset.color || '')
-  .split(',')
-  .map(c => c.trim().toLocaleLowerCase('vi'));
-
-const sizes = (card.dataset.size || '')
-  .split(',')
-  .map(s => s.trim().toLocaleLowerCase('vi'));
-
-const colorOk = !selectedColor ||
-  colors.includes(selectedColor.toLocaleLowerCase('vi'));
-
-const sizeOk = !selectedSize ||
-  sizes.includes(selectedSize.toLocaleLowerCase('vi'));
-      const queryOk = !query || card.dataset.name.toLocaleLowerCase('vi').includes(query) || card.dataset.category.toLocaleLowerCase('vi').includes(query);
-      
-      const match = categoryOk
-        && materialOk
-        && priceMatch(price, prices)
-        && colorOk
-        && sizeOk
-        && queryOk;
-
-      card.hidden = !match;
-      if (match) visible++;
+      const categoryOk = category === 'all' || card.dataset.category === category;
+      const materialOk = !materials.length || materials.some(m => (card.dataset.material || '').toLocaleLowerCase('vi').includes(m));
+      const colors = (card.dataset.color || '').split(',').map(c => c.trim().toLocaleLowerCase('vi'));
+      const sizes = (card.dataset.size || '').split(',').map(s => s.trim().toLocaleLowerCase('vi'));
+      const colorOk = !selectedColor || colors.includes(selectedColor.toLocaleLowerCase('vi'));
+      const sizeOk = !selectedSize || sizes.includes(selectedSize.toLocaleLowerCase('vi'));
+      const name = (card.dataset.name || '').toLocaleLowerCase('vi');
+      const cardCategory = (card.dataset.category || '').toLocaleLowerCase('vi');
+      const queryOk = !query || name.includes(query) || cardCategory.includes(query);
+      const match = categoryOk && materialOk && priceMatch(price, prices)
+        && colorOk && sizeOk && queryOk;
+      card.dataset.matchesFilters = match ? '1' : '0';
+      if (match) matchedCards.push(card);
     });
-    const sort = root.querySelector('#lm-sort').value;
-    const shown = cards.filter(card => !card.hidden);
-    shown.sort((a,b) => {
-      if (sort==='price-asc') return Number(a.dataset.price)-Number(b.dataset.price);
-      if (sort==='price-desc') return Number(b.dataset.price)-Number(a.dataset.price);
-      if (sort==='name') return a.dataset.name.localeCompare(b.dataset.name,'vi');
-      if (sort==='newest') return Number(b.dataset.id)-Number(a.dataset.id);
-      return Number(a.dataset.id)-Number(b.dataset.id);
-    }).forEach(card => grid.appendChild(card));
-    count.textContent = visible;
-    countLabel.innerHTML = `Hiển thị <strong>${visible}</strong> sản phẩm.`;
-    empty.hidden = visible !== 0;
-    root.querySelector('.lm-pagination').hidden = visible === 0;
+
+    matchedCards.sort((a, b) => {
+      if (sort === 'price-asc') return Number(a.dataset.price) - Number(b.dataset.price);
+      if (sort === 'price-desc') return Number(b.dataset.price) - Number(a.dataset.price);
+      if (sort === 'name') return (a.dataset.name || '').localeCompare(b.dataset.name || '', 'vi');
+      if (sort === 'newest') return Number(b.dataset.id) - Number(a.dataset.id);
+      if (sort === 'popular') return cards.indexOf(a) - cards.indexOf(b);
+      return Number(a.dataset.id) - Number(b.dataset.id);
+    });
+
+    const totalPages = Math.ceil(matchedCards.length / pageSize);
+    currentPage = totalPages === 0 ? 1 : Math.min(currentPage, totalPages);
+    renderPage(matchedCards, totalPages);
+
+    count.textContent = matchedCards.length;
+    countLabel.innerHTML = `Hiển thị <strong>${matchedCards.length}</strong> sản phẩm.`;
+    empty.hidden = matchedCards.length !== 0;
     renderPills(category, prices, materials);
   }
+
+  function renderPage(matchedCards, totalPages) {
+    const start = (currentPage - 1) * pageSize;
+    const pageCards = new Set(matchedCards.slice(start, start + pageSize));
+
+    // Đưa các thẻ về đúng thứ tự sắp xếp, sau đó chỉ hiện 9 sản phẩm của trang hiện tại.
+    matchedCards.forEach(card => grid.appendChild(card));
+    cards.filter(card => !matchedCards.includes(card)).forEach(card => grid.appendChild(card));
+    cards.forEach(card => {
+      card.hidden = !pageCards.has(card);
+    });
+
+    const pagination = root.querySelector('.lm-pagination');
+    pagination.hidden = totalPages <= 1;
+    pagination.innerHTML = '';
+    if (totalPages <= 1) return;
+
+    const makeButton = (label, page, options = {}) => {
+      const button = document.createElement('button');
+      button.type = 'button';
+      button.textContent = label;
+      if (options.active) {
+        button.className = 'active';
+        button.setAttribute('aria-current', 'page');
+      }
+      if (options.disabled) button.disabled = true;
+      button.dataset.page = String(page);
+      return button;
+    };
+
+    pagination.appendChild(makeButton('‹', currentPage - 1, {
+      disabled: currentPage === 1
+    }));
+
+    for (let page = 1; page <= totalPages; page++) {
+      pagination.appendChild(makeButton(String(page), page, {
+        active: page === currentPage
+      }));
+    }
+
+    pagination.appendChild(makeButton('›', currentPage + 1, {
+      disabled: currentPage === totalPages
+    }));
+  }
+
   function renderPills(category, prices, materials) {
     activeFilters.innerHTML = '';
     const labels = [];
@@ -127,10 +168,16 @@ const sizeOk = !selectedSize ||
     if(cartCount)cartCount.textContent=String((parseInt(cartCount.textContent,10)||0)+1);
     notify(`Đã thêm “${btn.dataset.name}” vào giỏ hàng.`);
   }));
-  // Phân trang giao diện mẫu: chưa tải dữ liệu trang 2/3 nếu chưa nối backend.
-  root.querySelectorAll('.lm-pagination button:not(:disabled)').forEach(btn=>btn.addEventListener('click',()=>{
-    if(btn.textContent.trim()==='‹'||btn.textContent.trim()==='›')return;
-    root.querySelectorAll('.lm-pagination button').forEach(b=>{b.classList.remove('active');b.removeAttribute('aria-current');});btn.classList.add('active');btn.setAttribute('aria-current','page');notify('Phân trang hiện là giao diện mẫu; cần kết nối backend để tải sản phẩm tương ứng.');
-  }));
+  // Phân trang thật trên danh sách sản phẩm đã tải từ database.
+  root.querySelector('.lm-pagination').addEventListener('click', event => {
+    const button = event.target.closest('button[data-page]');
+    if (!button || button.disabled) return;
+    const nextPage = Number(button.dataset.page);
+    if (!Number.isInteger(nextPage) || nextPage < 1) return;
+    currentPage = nextPage;
+    applyFilters(true);
+    root.querySelector('.lm-products-content').scrollIntoView({ behavior: 'smooth', block: 'start' });
+  });
+
   applyFilters();
 })();
